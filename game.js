@@ -9,6 +9,75 @@ const messageDisplay = document.getElementById("message");
 const startBtn = document.getElementById("startBtn");
 const restartBtn = document.getElementById("restartBtn");
 
+// SOUND SYSTEM
+let audioContext = null;
+
+function initializeSound() {
+    if (!audioContext) {
+        audioContext = new (
+            window.AudioContext || window.webkitAudioContext
+        )();
+    }
+
+    if (audioContext.state === "suspended") {
+        audioContext.resume();
+    }
+}
+
+function playSound(frequency, duration, type = "sine") {
+    if (!audioContext) return;
+
+    const oscillator = audioContext.createOscillator();
+    const gain = audioContext.createGain();
+
+    oscillator.type = type;
+    oscillator.frequency.setValueAtTime(
+        frequency,
+        audioContext.currentTime
+    );
+
+    gain.gain.setValueAtTime(0.15, audioContext.currentTime);
+    gain.gain.exponentialRampToValueAtTime(
+        0.001,
+        audioContext.currentTime + duration
+    );
+
+    oscillator.connect(gain);
+    gain.connect(audioContext.destination);
+
+    oscillator.start();
+    oscillator.stop(audioContext.currentTime + duration);
+}
+
+function playJumpSound() {
+    playSound(450, 0.15, "sine");
+}
+
+function playCrystalSound() {
+    playSound(850, 0.25, "sine");
+}
+
+function playBonusSound() {
+    playSound(1100, 0.3, "triangle");
+}
+
+function playPowerUpSound() {
+    playSound(650, 0.4, "square");
+}
+
+function playGameOverSound() {
+    playSound(180, 0.7, "sawtooth");
+}
+
+function playVictorySound() {
+    playSound(900, 0.2, "triangle");
+
+    setTimeout(() => {
+        playSound(1200, 0.3, "triangle");
+    }, 200);
+}
+
+// GAME VARIABLES
 let gameRunning = false;
 let gameOver = false;
 let victory = false;
@@ -157,7 +226,9 @@ function setupLevel() {
 }
 
 function drawBackground() {
-    const gradient = ctx.createLinearGradient(0, 0, 0, canvas.height);
+    const gradient = ctx.createLinearGradient(
+        0, 0, 0, canvas.height
+    );
 
     if (currentLevel === 1) {
         gradient.addColorStop(0, "#302014");
@@ -186,7 +257,10 @@ function drawBackground() {
 function drawPlatforms() {
     platforms.forEach(platform => {
         ctx.fillStyle = "#8b5a2b";
-        ctx.fillRect(platform.x, platform.y, platform.width, platform.height);
+        ctx.fillRect(
+            platform.x, platform.y,
+            platform.width, platform.height
+        );
 
         ctx.fillStyle = "#e2b66d";
         ctx.fillRect(platform.x, platform.y, platform.width, 5);
@@ -194,7 +268,10 @@ function drawPlatforms() {
 
     movingPlatforms.forEach(platform => {
         ctx.fillStyle = "#b88645";
-        ctx.fillRect(platform.x, platform.y, platform.width, platform.height);
+        ctx.fillRect(
+            platform.x, platform.y,
+            platform.width, platform.height
+        );
     });
 }
 
@@ -276,19 +353,28 @@ function drawMirror() {
 
 function drawReceiver() {
     ctx.fillStyle = receiver.activated ? "#00ff88" : "#555";
-    ctx.fillRect(receiver.x, receiver.y, receiver.width, receiver.height);
+    ctx.fillRect(
+        receiver.x, receiver.y,
+        receiver.width, receiver.height
+    );
 }
 
 function drawObstacles() {
     obstacles.forEach(obstacle => {
         ctx.fillStyle = "#c0392b";
-        ctx.fillRect(obstacle.x, obstacle.y, obstacle.width, obstacle.height);
+        ctx.fillRect(
+            obstacle.x, obstacle.y,
+            obstacle.width, obstacle.height
+        );
     });
 }
 
 function drawCheckpoint() {
     ctx.fillStyle = "#ffcc00";
-    ctx.fillRect(checkpoint.x, checkpoint.y, checkpoint.width, checkpoint.height);
+    ctx.fillRect(
+        checkpoint.x, checkpoint.y,
+        checkpoint.width, checkpoint.height
+    );
 }
 
 function isColliding(a, b) {
@@ -312,7 +398,8 @@ function loseLife() {
     player.velocityY = 0;
     player.jumpCount = 0;
 
-    messageDisplay.textContent = "Life lost! Remaining lives: " + lives;
+    messageDisplay.textContent =
+        "Life lost! Remaining lives: " + lives;
 
     if (lives <= 0) {
         endGame("GAME OVER", false);
@@ -340,6 +427,7 @@ function updatePlayer() {
             player.velocityY = player.jumpPower;
             player.jumpCount++;
             player.onGround = false;
+            playJumpSound();
         }
 
         player.jumpKeyPressed = true;
@@ -421,6 +509,7 @@ function updateCrystal() {
     if (!crystal.collected && isColliding(player, crystal)) {
         crystal.collected = true;
         score += 50;
+        playCrystalSound();
         messageDisplay.textContent = "Main Crystal Collected! +50";
     }
 }
@@ -438,6 +527,7 @@ function updateBonusCrystals() {
             if (isColliding(player, bonus)) {
                 item.collected = true;
                 score += 25;
+                playBonusSound();
                 messageDisplay.textContent = "Bonus Crystal! +25 Points";
             }
         }
@@ -450,6 +540,8 @@ function updatePowerUp() {
         speedBoostActive = true;
         speedBoostTime = Date.now() + speedBoostDuration;
         player.speed = player.boostSpeed;
+
+        playPowerUpSound();
         messageDisplay.textContent = "Speed Boost Activated!";
     }
 
@@ -518,6 +610,7 @@ function drawEndScreen() {
 
     ctx.fillStyle = victory ? "#00ff99" : "#ff5555";
     ctx.font = "bold 52px Arial";
+
     ctx.fillText(
         victory ? "VICTORY!" : "GAME OVER",
         canvas.width / 2,
@@ -526,6 +619,7 @@ function drawEndScreen() {
 
     ctx.fillStyle = "#ffffff";
     ctx.font = "bold 25px Arial";
+
     ctx.fillText(
         victory ? "You completed both levels!" : "Better luck next time!",
         canvas.width / 2,
@@ -614,6 +708,8 @@ function startTimer() {
 function startGame() {
     if (gameRunning || gameOver) return;
 
+    initializeSound();
+
     gameRunning = true;
     victory = false;
 
@@ -631,6 +727,12 @@ function endGame(message, isVictory) {
 
     clearInterval(timerInterval);
     cancelAnimationFrame(animationId);
+
+    if (victory) {
+        playVictorySound();
+    } else {
+        playGameOverSound();
+    }
 
     messageDisplay.textContent = message;
 
