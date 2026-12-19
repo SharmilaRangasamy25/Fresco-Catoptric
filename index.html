@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Fresco Catoptric</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+    <div class="game-container">
+
+        <header>
+            <h1>FRESCO CATOPTRIC</h1>
+            <p>Master the Light • Balance the Crystal</p>
+        </header>
+
+        <section class="game-info">
+            <div>LEVEL: <span id="level">1</span></div>
+            <div>SCORE: <span id="score">0</span></div>
+            <div>TIME: <span id="timer">120</span></div>
+        </section>
+
+        <canvas id="gameCanvas" width="900" height="500">
+        </canvas>
+
+        <div class="game-message" id="message">
+            Welcome to Fresco Catoptric!
+        </div>
+
+        <div class="controls">
+            <button id="startBtn">START GAME</button>
+            <button id="restartBtn">RESTART</button>
+        </div>
+
+        <footer>
+            Use Arrow Keys or WASD to move.
+            Use Mouse to adjust mirrors.
+        </footer>
+
+    </div>
+
+    <script src="game.js"></script>
+
+</body>
+</html>
