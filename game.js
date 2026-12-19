@@ -5,313 +5,146 @@ const levelDisplay = document.getElementById("level");
 const scoreDisplay = document.getElementById("score");
 const timerDisplay = document.getElementById("timer");
 const messageDisplay = document.getElementById("message");
+
 const startBtn = document.getElementById("startBtn");
 const restartBtn = document.getElementById("restartBtn");
 
 let gameRunning = false;
 let gameOver = false;
-let level = 1;
+let currentLevel = 1;
 let score = 0;
 let timeLeft = 120;
 let timerInterval = null;
 let animationId = null;
-let collected = false;
 
-let lightAligned = false;
-let lightScoreAwarded = false;
+let keys = {};
 
-let crystalOnBeam = false;
-let crystalHasFallen = false;
-let balanceFrames = 0;
+let checkpointReached = false;
+let checkpointMessageTimer = 0;
 
-const keys = {};
-
-const player = {
+let player = {
     x: 80,
     y: 380,
     width: 30,
     height: 40,
     speed: 4,
     velocityY: 0,
-    gravity: 0.45,
-    jumpPower: -10,
-    onGround: true,
-    onPlatform: null
+    jumpPower: -11,
+    gravity: 0.5,
+    onGround: false
 };
 
-const crystal = {
-    x: 450,
-    y: 280,
-    width: 22,
-    height: 28,
-    velocityX: 0,
-    velocityY: 0,
-    gravity: 0.35,
-    health: 100,
-    maxHealth: 100,
-    impactCooldown: 0
-};
-
-const beam = {
-    x: 350,
+let crystal = {
+    x: 300,
     y: 350,
-    width: 200,
-    height: 14,
+    width: 22,
+    height: 22,
+    collected: false,
+    health: 100
+};
+
+let beam = {
+    x: 250,
+    y: 410,
+    width: 400,
+    height: 12,
+    tilt: 0,
+    tiltSpeed: 0.03,
+    maxTilt: 0.35
+};
+
+let mirror = {
+    x: 450,
+    y: 250,
+    width: 60,
+    height: 12,
     angle: 0
 };
 
-const mirror = {
-    x: 270,
+let receiver = {
+    x: 760,
     y: 180,
-    angle: 0
-};
-
-const target = {
-    x: 750,
-    y: 370,
-    width: 65,
-    height: 65
-};
-
-const receiver = {
-    x: 680,
-    y: 120,
     width: 55,
-    height: 35
+    height: 55,
+    activated: false
 };
 
-// Moving platforms
-const platforms = [
-    {
-        x: 250,
-        y: 350,
-        width: 120,
-        height: 14,
-        speed: 1.5,
-        minX: 220,
-        maxX: 450,
-        direction: 1,
-        deltaX: 0
-    },
-    {
-        x: 540,
-        y: 260,
-        width: 120,
-        height: 14,
-        speed: 1.2,
-        minX: 480,
-        maxX: 720,
-        direction: -1,
-        deltaX: 0
-    }
-];
+let checkpoint = {
+    x: 430,
+    y: 390,
+    width: 35,
+    height: 40
+};
 
+let platforms = [];
 let obstacles = [];
+let movingPlatforms = [];
 
-function setLevelObstacles() {
-    if (level === 1) {
-        obstacles = [
-            { x: 190, y: 285, width: 55, height: 65 },
-            { x: 390, y: 250, width: 65, height: 80 },
-            { x: 610, y: 280, width: 55, height: 65 }
-        ];
-    } else {
-        obstacles = [
-            { x: 170, y: 250, width: 65, height: 80 },
-            { x: 390, y: 290, width: 55, height: 60 },
-            { x: 610, y: 245, width: 70, height: 85 }
-        ];
-    }
-}
+let sunlightActive = false;
+let crystalRewarded = false;
 
-function resetPlatforms() {
-    platforms[0].x = 250;
-    platforms[0].direction = 1;
-    platforms[0].deltaX = 0;
+function setupLevel() {
+    platforms = [
+        { x: 0, y: 450, width: 900, height: 50 },
+        { x: 180, y: 350, width: 140, height: 15 },
+        { x: 390, y: 300, width: 130, height: 15 },
+        { x: 600, y: 250, width: 130, height: 15 }
+    ];
 
-    platforms[1].x = 540;
-    platforms[1].direction = -1;
-    platforms[1].deltaX = 0;
-}
+    obstacles = [
+        { x: 330, y: 410, width: 45, height: 40 },
+        { x: 550, y: 410, width: 50, height: 40 },
+        { x: 700, y: 410, width: 45, height: 40 }
+    ];
 
-function rectanglesOverlap(a, b) {
-    return (
-        a.x < b.x + b.width &&
-        a.x + a.width > b.x &&
-        a.y < b.y + b.height &&
-        a.y + a.height > b.y
-    );
-}
-
-function collidesWithObstacle(object, nextX, nextY) {
-    const nextObject = {
-        x: nextX,
-        y: nextY,
-        width: object.width,
-        height: object.height
-    };
-
-    return obstacles.some(obstacle =>
-        rectanglesOverlap(nextObject, obstacle)
-    );
-}
-
-// SUNLIGHT REFLECTION SYSTEM
-
-function getReflectedRay() {
-    const sourceX = 0;
-    const sourceY = 40;
-
-    let dx = mirror.x - sourceX;
-    let dy = mirror.y - sourceY;
-
-    const length = Math.hypot(dx, dy);
-
-    dx /= length;
-    dy /= length;
-
-    const tangentX = Math.cos(mirror.angle);
-    const tangentY = Math.sin(mirror.angle);
-
-    const dot = dx * tangentX + dy * tangentY;
-
-    return {
-        x: 2 * dot * tangentX - dx,
-        y: 2 * dot * tangentY - dy
-    };
-}
-
-function checkLightPuzzle() {
-    const ray = getReflectedRay();
-
-    lightAligned = false;
-
-    if (ray.x <= 0) return;
-
-    const distance = (receiver.x - mirror.x) / ray.x;
-
-    if (distance < 0) return;
-
-    const hitY = mirror.y + ray.y * distance;
-
-    if (
-        hitY >= receiver.y &&
-        hitY <= receiver.y + receiver.height
-    ) {
-        lightAligned = true;
-
-        if (!lightScoreAwarded) {
-            lightScoreAwarded = true;
-            score += 50;
-            scoreDisplay.textContent = score;
-
-            messageDisplay.textContent =
-                "Receiver activated! +50 points";
+    movingPlatforms = [
+        {
+            x: 100,
+            y: 280,
+            width: 100,
+            height: 12,
+            minX: 100,
+            maxX: 300,
+            speed: 1.5,
+            direction: 1
+        },
+        {
+            x: 550,
+            y: 180,
+            width: 100,
+            height: 12,
+            minX: 500,
+            maxX: 750,
+            speed: 1.2,
+            direction: -1
         }
-    }
+    ];
 }
-
-// CRYSTAL HEALTH SYSTEM
-
-function damageCrystal(amount) {
-    if (crystal.impactCooldown > 0) return;
-
-    crystal.health = Math.max(0, crystal.health - amount);
-    crystal.impactCooldown = 30;
-
-    messageDisplay.textContent =
-        "Crystal damaged! Health: " + crystal.health + "%";
-
-    if (crystal.health <= 0) {
-        endGame(false, "Crystal health reached zero! Game over.");
-    }
-}
-
-// BACKGROUND
 
 function drawBackground() {
-    const gradient = ctx.createLinearGradient(0, 0, 0, canvas.height);
-
-    gradient.addColorStop(0, "#243747");
-    gradient.addColorStop(1, "#60452f");
+    const gradient = ctx.createLinearGradient(0, 0, 0, 500);
+    gradient.addColorStop(0, "#21172b");
+    gradient.addColorStop(1, "#60402e");
 
     ctx.fillStyle = gradient;
     ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-    ctx.fillStyle = "#b99b70";
+    ctx.fillStyle = "#d6a84b";
+    ctx.beginPath();
+    ctx.arc(100, 80, 35, 0, Math.PI * 2);
+    ctx.fill();
 
-    for (let x = 30; x < 900; x += 210) {
-        ctx.fillRect(x, 80, 18, 360);
-        ctx.fillRect(x - 10, 75, 38, 12);
-    }
+    ctx.fillStyle = "#8b6844";
+    ctx.fillRect(0, 450, 900, 50);
 
-    ctx.fillStyle = "#8b6745";
-    ctx.fillRect(0, 440, canvas.width, 60);
-
-    ctx.fillStyle = "#c19a68";
-    ctx.fillRect(40, 420, 820, 18);
+    ctx.strokeStyle = "#c49a55";
+    ctx.lineWidth = 3;
+    ctx.strokeRect(10, 10, 880, 480);
 }
-
-// OBSTACLES
-
-function drawObstacles() {
-    obstacles.forEach(obstacle => {
-        ctx.fillStyle = "#9b4d35";
-
-        ctx.fillRect(
-            obstacle.x,
-            obstacle.y,
-            obstacle.width,
-            obstacle.height
-        );
-
-        ctx.fillStyle = "#d28a4f";
-
-        ctx.fillRect(
-            obstacle.x + 6,
-            obstacle.y + 6,
-            obstacle.width - 12,
-            8
-        );
-
-        ctx.strokeStyle = "#f0bd78";
-        ctx.lineWidth = 3;
-
-        ctx.strokeRect(
-            obstacle.x,
-            obstacle.y,
-            obstacle.width,
-            obstacle.height
-        );
-    });
-}
-
-// MOVING PLATFORM SYSTEM
-
-function updatePlatforms() {
-    platforms.forEach(platform => {
-        const oldX = platform.x;
-
-        platform.x += platform.speed * platform.direction;
-
-        if (platform.x >= platform.maxX) {
-            platform.x = platform.maxX;
-            platform.direction = -1;
-        }
-
-        if (platform.x <= platform.minX) {
-            platform.x = platform.minX;
-            platform.direction = 1;
-        }
-
-        platform.deltaX = platform.x - oldX;
-    });
-}
-
 function drawPlatforms() {
-    platforms.forEach((platform, index) => {
-        ctx.fillStyle = "#b47a45";
+    ctx.fillStyle = "#a87945";
 
+    platforms.forEach(platform => {
         ctx.fillRect(
             platform.x,
             platform.y,
@@ -319,146 +152,37 @@ function drawPlatforms() {
             platform.height
         );
 
-        ctx.fillStyle = "#f1c47c";
-
-        ctx.fillRect(
-            platform.x,
-            platform.y,
-            platform.width,
-            5
-        );
-
-        ctx.strokeStyle = "#ffe0a5";
-        ctx.lineWidth = 2;
-
+        ctx.strokeStyle = "#e0b76b";
         ctx.strokeRect(
             platform.x,
             platform.y,
             platform.width,
             platform.height
         );
+    });
 
-        ctx.fillStyle = "#ffffff";
-        ctx.font = "11px Arial";
+    ctx.fillStyle = "#4c9bca";
 
-        ctx.fillText(
-            "PLATFORM " + (index + 1),
-            platform.x + 20,
-            platform.y - 8
+    movingPlatforms.forEach(platform => {
+        ctx.fillRect(
+            platform.x,
+            platform.y,
+            platform.width,
+            platform.height
+        );
+
+        ctx.strokeStyle = "#b9eaff";
+        ctx.strokeRect(
+            platform.x,
+            platform.y,
+            platform.width,
+            platform.height
         );
     });
-}
-
-// PLAYER MOVEMENT AND JUMPING
-
-function updatePlayer() {
-    // Carry player along with the platform
-    if (player.onPlatform !== null) {
-        const platform = platforms[player.onPlatform];
-
-        player.x += platform.deltaX;
-
-        if (
-            player.x + player.width < platform.x ||
-            player.x > platform.x + platform.width
-        ) {
-            player.onPlatform = null;
-            player.onGround = false;
-        }
-    }
-
-    let moveX = 0;
-
-    if (keys["ArrowLeft"] || keys["a"]) {
-        moveX -= player.speed;
-    }
-
-    if (keys["ArrowRight"] || keys["d"]) {
-        moveX += player.speed;
-    }
-
-    const nextX = Math.max(
-        0,
-        Math.min(
-            canvas.width - player.width,
-            player.x + moveX
-        )
-    );
-
-    if (!collidesWithObstacle(player, nextX, player.y)) {
-        player.x = nextX;
-    }
-
-    // Jump
-    if (
-        (keys[" "] || keys["ArrowUp"] || keys["w"]) &&
-        player.onGround
-    ) {
-        player.velocityY = player.jumpPower;
-        player.onGround = false;
-        player.onPlatform = null;
-    }
-
-    const previousBottom = player.y + player.height;
-
-    player.velocityY += player.gravity;
-
-    const nextY = player.y + player.velocityY;
-
-    let landed = false;
-
-    // Check landing on moving platforms
-    if (player.velocityY >= 0) {
-        platforms.forEach((platform, index) => {
-            const horizontalOverlap =
-                player.x + player.width > platform.x &&
-                player.x < platform.x + platform.width;
-
-            const nextBottom = nextY + player.height;
-
-            if (
-                horizontalOverlap &&
-                previousBottom <= platform.y + 5 &&
-                nextBottom >= platform.y &&
-                nextBottom <= platform.y + platform.height + 10
-            ) {
-                player.y = platform.y - player.height;
-                player.velocityY = 0;
-                player.onGround = true;
-                player.onPlatform = index;
-                landed = true;
-            }
-        });
-    }
-
-    if (!landed) {
-        player.y = nextY;
-
-        if (collidesWithObstacle(player, player.x, player.y)) {
-            player.y = previousBottom - player.height;
-            player.velocityY = 0;
-        }
-
-        if (player.y + player.height >= 420) {
-            player.y = 420 - player.height;
-            player.velocityY = 0;
-            player.onGround = true;
-            player.onPlatform = null;
-        } else if (player.velocityY !== 0) {
-            player.onGround = false;
-            player.onPlatform = null;
-        }
-    }
-
-    player.x = Math.max(
-        0,
-        Math.min(canvas.width - player.width, player.x)
-    );
 }
 
 function drawPlayer() {
-    ctx.fillStyle = "#e5b75b";
-
+    ctx.fillStyle = "#f4d35e";
     ctx.fillRect(
         player.x,
         player.y,
@@ -466,95 +190,40 @@ function drawPlayer() {
         player.height
     );
 
-    ctx.fillStyle = "#38271d";
-    ctx.fillRect(player.x + 5, player.y + 8, 5, 5);
-    ctx.fillRect(player.x + 19, player.y + 8, 5, 5);
-}
-
-// MIRROR AND RECEIVER
-
-function drawMirror() {
-    ctx.save();
-
-    ctx.translate(mirror.x, mirror.y);
-    ctx.rotate(mirror.angle);
-
-    ctx.fillStyle = "#d6e8ed";
-    ctx.fillRect(-45, -6, 90, 12);
-
-    ctx.strokeStyle = "#ffffff";
-    ctx.lineWidth = 3;
-    ctx.strokeRect(-45, -6, 90, 12);
-
-    ctx.restore();
-
-    ctx.fillStyle = "#b58a4a";
-    ctx.fillRect(mirror.x - 5, mirror.y + 8, 10, 45);
-
     ctx.fillStyle = "#ffffff";
-    ctx.font = "12px Arial";
-    ctx.fillText("MIRROR", mirror.x - 25, mirror.y - 20);
+    ctx.fillRect(player.x + 17, player.y + 8, 5, 5);
+
+    ctx.fillStyle = "#7b3f24";
+    ctx.fillRect(player.x + 5, player.y + 30, 20, 10);
 }
 
-function drawReceiver() {
-    ctx.fillStyle = lightAligned ? "#55e58b" : "#f1b93e";
-
-    ctx.fillRect(
-        receiver.x,
-        receiver.y,
-        receiver.width,
-        receiver.height
-    );
-
-    ctx.strokeStyle = lightAligned ? "#baffd0" : "#fff2a8";
-    ctx.lineWidth = 3;
-
-    ctx.strokeRect(
-        receiver.x,
-        receiver.y,
-        receiver.width,
-        receiver.height
-    );
-
-    ctx.fillStyle = "#ffffff";
-    ctx.font = "12px Arial";
-
-    ctx.fillText(
-        lightAligned ? "ACTIVE" : "RECEIVER",
-        receiver.x - 5,
-        receiver.y - 8
-    );
-}
-
-function drawSunlight() {
-    const ray = getReflectedRay();
+function drawCrystal() {
+    if (crystal.collected) {
+        return;
+    }
 
     ctx.save();
 
-    ctx.strokeStyle = "#ffe58a";
-    ctx.lineWidth = 4;
-    ctx.shadowColor = "#ffe58a";
+    ctx.translate(
+        crystal.x + crystal.width / 2,
+        crystal.y + crystal.height / 2
+    );
+
+    ctx.rotate(Math.PI / 4);
+
+    ctx.fillStyle = "#64f5ff";
+    ctx.shadowColor = "#64f5ff";
     ctx.shadowBlur = 15;
 
-    ctx.beginPath();
-    ctx.moveTo(0, 40);
-    ctx.lineTo(mirror.x, mirror.y);
-    ctx.stroke();
-
-    ctx.beginPath();
-    ctx.moveTo(mirror.x, mirror.y);
-
-    ctx.lineTo(
-        mirror.x + ray.x * 700,
-        mirror.y + ray.y * 700
+    ctx.fillRect(
+        -crystal.width / 2,
+        -crystal.height / 2,
+        crystal.width,
+        crystal.height
     );
-
-    ctx.stroke();
 
     ctx.restore();
 }
-
-// BEAM
 
 function drawBeam() {
     ctx.save();
@@ -564,387 +233,424 @@ function drawBeam() {
         beam.y + beam.height / 2
     );
 
-    ctx.rotate(beam.angle);
+    ctx.rotate(beam.tilt);
 
-    ctx.fillStyle = "#a87948";
-
+    ctx.fillStyle = "#d7a64b";
     ctx.fillRect(
         -beam.width / 2,
         -beam.height / 2,
         beam.width,
         beam.height
-    );
-
-    ctx.strokeStyle = "#e6c18a";
-    ctx.lineWidth = 3;
-
-    ctx.strokeRect(
-        -beam.width / 2,
-        -beam.height / 2,
-        beam.width,
-        beam.height
-    );
-
-    ctx.restore();
-}
-
-// CRYSTAL
-
-function drawCrystal() {
-    ctx.save();
-
-    ctx.translate(
-        crystal.x + crystal.width / 2,
-        crystal.y + crystal.height / 2
-    );
-
-    ctx.fillStyle = "#55e5ff";
-
-    ctx.beginPath();
-    ctx.moveTo(0, -16);
-    ctx.lineTo(13, -4);
-    ctx.lineTo(9, 13);
-    ctx.lineTo(-9, 13);
-    ctx.lineTo(-13, -4);
-    ctx.closePath();
-    ctx.fill();
-
-    ctx.strokeStyle = "#d9fbff";
-    ctx.lineWidth = 2;
-    ctx.stroke();
-
-    ctx.restore();
-}
-
-function drawCrystalHealth() {
-    const barX = 20;
-    const barY = 20;
-    const barWidth = 180;
-    const barHeight = 18;
-
-    ctx.fillStyle = "#30251e";
-    ctx.fillRect(barX, barY, barWidth, barHeight);
-
-    let healthColor = "#54d68b";
-
-    if (crystal.health <= 60) {
-        healthColor = "#e9c34e";
-    }
-
-    if (crystal.health <= 30) {
-        healthColor = "#e45b4f";
-    }
-
-    ctx.fillStyle = healthColor;
-
-    ctx.fillRect(
-        barX,
-        barY,
-        barWidth * (crystal.health / crystal.maxHealth),
-        barHeight
-    );
-
-    ctx.strokeStyle = "#ffffff";
-    ctx.lineWidth = 2;
-    ctx.strokeRect(barX, barY, barWidth, barHeight);
-
-    ctx.fillStyle = "#ffffff";
-    ctx.font = "bold 13px Arial";
-
-    ctx.fillText(
-        "CRYSTAL HEALTH: " + crystal.health + "%",
-        barX,
-        barY + 38
-    );
-}
-
-// TARGET
-
-function drawTarget() {
-    ctx.fillStyle = collected ? "#65d68b" : "#e4bd55";
-
-    ctx.fillRect(
-        target.x,
-        target.y,
-        target.width,
-        target.height
     );
 
     ctx.strokeStyle = "#fff0a8";
-    ctx.lineWidth = 4;
+    ctx.lineWidth = 2;
+    ctx.strokeRect(
+        -beam.width / 2,
+        -beam.height / 2,
+        beam.width,
+        beam.height
+    );
+
+    ctx.restore();
+}
+
+function drawMirror() {
+    ctx.save();
+
+    ctx.translate(
+        mirror.x + mirror.width / 2,
+        mirror.y + mirror.height / 2
+    );
+
+    ctx.rotate(mirror.angle);
+
+    ctx.fillStyle = "#b8e8ff";
+    ctx.shadowColor = "#70dfff";
+    ctx.shadowBlur = 12;
+
+    ctx.fillRect(
+        -mirror.width / 2,
+        -mirror.height / 2,
+        mirror.width,
+        mirror.height
+    );
+
+    ctx.restore();
+}
+
+function drawReceiver() {
+    ctx.fillStyle = receiver.activated
+        ? "#5dff9b"
+        : "#ffb347";
+
+    ctx.fillRect(
+        receiver.x,
+        receiver.y,
+        receiver.width,
+        receiver.height
+    );
+
+    ctx.strokeStyle = "#ffffff";
+    ctx.lineWidth = 3;
 
     ctx.strokeRect(
-        target.x,
-        target.y,
-        target.width,
-        target.height
-    );
-
-    ctx.fillStyle = "#38271d";
-    ctx.font = "bold 13px Arial";
-    ctx.textAlign = "center";
-
-    ctx.fillText(
-        collected ? "DONE!" : "TARGET",
-        target.x + target.width / 2,
-        target.y + 36
-    );
-
-    ctx.textAlign = "left";
-}
-
-// CRYSTAL BALANCE
-
-function getBeamSurfaceY(crystalCenterX) {
-    const beamCenterX = beam.x + beam.width / 2;
-    const beamCenterY = beam.y + beam.height / 2;
-
-    const distanceX = crystalCenterX - beamCenterX;
-
-    return (
-        beamCenterY +
-        distanceX * Math.tan(beam.angle) -
-        crystal.height / 2 -
-        beam.height / 2
+        receiver.x,
+        receiver.y,
+        receiver.width,
+        receiver.height
     );
 }
 
-function checkBeamSupport() {
-    const crystalCenterX = crystal.x + crystal.width / 2;
-    const beamCenterX = beam.x + beam.width / 2;
+function drawObstacles() {
+    obstacles.forEach(obstacle => {
+        ctx.fillStyle = "#c0392b";
 
-    const horizontalDistance =
-        Math.abs(crystalCenterX - beamCenterX);
-
-    const beamReach =
-        (beam.width / 2) * Math.cos(beam.angle);
-
-    const surfaceY = getBeamSurfaceY(crystalCenterX);
-
-    const crystalBottom = crystal.y + crystal.height;
-
-    if (
-        horizontalDistance <= beamReach &&
-        crystalBottom >= surfaceY - 5 &&
-        crystalBottom <= surfaceY + 12 &&
-        crystal.velocityY >= 0
-    ) {
-        crystal.y = surfaceY - crystal.height;
-        crystal.velocityY = 0;
-
-        return true;
-    }
-
-    return false;
-}
-
-function updateCrystalBalance() {
-    const wasOnBeam = crystalOnBeam;
-
-    crystal.velocityY += crystal.gravity;
-    crystal.y += crystal.velocityY;
-
-    crystalOnBeam = checkBeamSupport();
-
-    if (crystalOnBeam) {
-        crystal.velocityX += Math.sin(beam.angle) * 0.12;
-        crystal.velocityX *= 0.985;
-        crystal.x += crystal.velocityX;
-
-        balanceFrames++;
-
-        if (balanceFrames >= 180) {
-            score += 25;
-            scoreDisplay.textContent = score;
-            balanceFrames = 0;
-
-            messageDisplay.textContent =
-                "Great balance! +25 bonus points";
-        }
-    } else {
-        balanceFrames = 0;
-
-        if (wasOnBeam && !crystalHasFallen) {
-            crystalHasFallen = true;
-            damageCrystal(20);
-
-            if (!gameRunning) return;
-        }
-    }
-
-    if (crystal.x < 0) {
-        crystal.x = 0;
-        crystal.velocityX = 0;
-    }
-
-    if (crystal.x + crystal.width > canvas.width) {
-        crystal.x = canvas.width - crystal.width;
-        crystal.velocityX = 0;
-    }
-
-    if (collidesWithObstacle(crystal, crystal.x, crystal.y)) {
-        crystal.velocityX = 0;
-        crystal.velocityY = 0;
-        damageCrystal(10);
-
-        if (!gameRunning) return;
-    }
-
-    if (crystal.y + crystal.height >= 420) {
-        crystal.y = 420 - crystal.height;
-        crystal.velocityY = 0;
-    }
-
-    if (crystal.impactCooldown > 0) {
-        crystal.impactCooldown--;
-    }
-
-    if (
-        rectanglesOverlap(player, crystal) &&
-        crystal.y + crystal.height >= 390
-    ) {
-        const playerCenter = player.x + player.width / 2;
-        const crystalCenter = crystal.x + crystal.width / 2;
-
-        const pushAmount =
-            playerCenter < crystalCenter ? player.speed : -player.speed;
-
-        const nextCrystalX = Math.max(
-            0,
-            Math.min(
-                canvas.width - crystal.width,
-                crystal.x + pushAmount
-            )
+        ctx.fillRect(
+            obstacle.x,
+            obstacle.y,
+            obstacle.width,
+            obstacle.height
         );
 
-        if (!collidesWithObstacle(crystal, nextCrystalX, crystal.y)) {
-            crystal.x = nextCrystalX;
-        } else {
-            damageCrystal(15);
-        }
-    }
-
-    if (!gameRunning) return;
-
-    if (!collected && rectanglesOverlap(crystal, target)) {
-        completeLevel();
-    }
+        ctx.strokeStyle = "#ffb36b";
+        ctx.strokeRect(
+            obstacle.x,
+            obstacle.y,
+            obstacle.width,
+            obstacle.height
+        );
+    });
 }
 
-// LEVEL SYSTEM
+function drawCheckpoint() {
+    ctx.fillStyle = checkpointReached
+        ? "#36e879"
+        : "#e8c547";
 
-function completeLevel() {
-    collected = true;
-    score += 100;
-    scoreDisplay.textContent = score;
+    ctx.fillRect(
+        checkpoint.x,
+        checkpoint.y,
+        checkpoint.width,
+        checkpoint.height
+    );
 
-    if (level === 1) {
-        level = 2;
-        levelDisplay.textContent = level;
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "12px Arial";
+    ctx.fillText(
+        "CHECK",
+        checkpoint.x - 3,
+        checkpoint.y - 8
+    );
+}
+function isColliding(a, b) {
+    return (
+        a.x < b.x + b.width &&
+        a.x + a.width > b.x &&
+        a.y < b.y + b.height &&
+        a.y + a.height > b.y
+    );
+}
 
-        target.x = 80;
-        target.y = 370;
+function activateCheckpoint() {
+    if (checkpointReached) {
+        return;
+    }
 
-        crystal.x = 650;
-        crystal.y = 392;
-        crystal.velocityX = 0;
-        crystal.velocityY = 0;
-        crystal.health = 100;
-        crystal.impactCooldown = 0;
+    checkpointReached = true;
+    checkpointMessageTimer = 120;
 
-        crystalOnBeam = false;
-        crystalHasFallen = false;
-        balanceFrames = 0;
+    messageDisplay.textContent =
+        "Checkpoint activated! Your progress is saved here.";
+}
 
-        player.x = 780;
-        player.y = 380;
-        player.velocityY = 0;
-        player.onGround = true;
-        player.onPlatform = null;
-
-        resetPlatforms();
-
-        collected = false;
-        lightAligned = false;
-        lightScoreAwarded = false;
-
-        setLevelObstacles();
-
-        messageDisplay.textContent =
-            "Level 2! Balance the crystal and reach the target!";
+function respawnPlayer() {
+    if (checkpointReached) {
+        player.x = checkpoint.x;
+        player.y = checkpoint.y - player.height;
     } else {
-        endGame(true, "Congratulations! Both levels completed!");
+        player.x = 80;
+        player.y = 380;
+    }
+
+    player.velocityY = 0;
+    player.onGround = false;
+
+    crystal.health -= 10;
+
+    if (crystal.health <= 0) {
+        endGame(false, "Crystal damaged! Game Over. Try again.");
     }
 }
 
-// GAME DISPLAY
+function checkCheckpoint() {
+    if (!checkpointReached && isColliding(player, checkpoint)) {
+        activateCheckpoint();
+    }
+}
+
+function updatePlayer() {
+    if (keys["ArrowLeft"] || keys["a"] || keys["A"]) {
+        player.x -= player.speed;
+    }
+
+    if (keys["ArrowRight"] || keys["d"] || keys["D"]) {
+        player.x += player.speed;
+    }
+
+    if (
+        (keys["ArrowUp"] || keys["w"] || keys["W"] || keys[" "]) &&
+        player.onGround
+    ) {
+        player.velocityY = player.jumpPower;
+        player.onGround = false;
+    }
+
+    if (keys["j"] || keys["J"]) {
+        beam.tilt -= beam.tiltSpeed;
+    }
+
+    if (keys["l"] || keys["L"]) {
+        beam.tilt += beam.tiltSpeed;
+    }
+
+    beam.tilt = Math.max(
+        -beam.maxTilt,
+        Math.min(beam.maxTilt, beam.tilt)
+    );
+
+    player.velocityY += player.gravity;
+    player.y += player.velocityY;
+
+    player.onGround = false;
+
+    platforms.forEach(platform => {
+        if (
+            player.x + player.width > platform.x &&
+            player.x < platform.x + platform.width &&
+            player.y + player.height >= platform.y &&
+            player.y + player.height <= platform.y + platform.height + 12 &&
+            player.velocityY >= 0
+        ) {
+            player.y = platform.y - player.height;
+            player.velocityY = 0;
+            player.onGround = true;
+        }
+    });
+
+    movingPlatforms.forEach(platform => {
+        if (
+            player.x + player.width > platform.x &&
+            player.x < platform.x + platform.width &&
+            player.y + player.height >= platform.y &&
+            player.y + player.height <= platform.y + platform.height + 12 &&
+            player.velocityY >= 0
+        ) {
+            player.y = platform.y - player.height;
+            player.velocityY = 0;
+            player.onGround = true;
+        }
+    });
+
+    if (player.x < 0) {
+        player.x = 0;
+    }
+
+    if (player.x + player.width > canvas.width) {
+        player.x = canvas.width - player.width;
+    }
+
+    obstacles.forEach(obstacle => {
+        if (isColliding(player, obstacle)) {
+            respawnPlayer();
+        }
+    });
+
+    if (player.y > canvas.height) {
+        respawnPlayer();
+    }
+
+    checkCheckpoint();
+}
+
+function updateMovingPlatforms() {
+    movingPlatforms.forEach(platform => {
+        platform.x += platform.speed * platform.direction;
+
+        if (platform.x >= platform.maxX) {
+            platform.direction = -1;
+        }
+
+        if (platform.x <= platform.minX) {
+            platform.direction = 1;
+        }
+    });
+}
+
+function updateCrystal() {
+    if (!crystal.collected && isColliding(player, crystal)) {
+        crystal.collected = true;
+        score += 50;
+        scoreDisplay.textContent = score;
+        messageDisplay.textContent = "Crystal collected! +50 points";
+    }
+}
+
+function updateBeam() {
+    if (!crystal.collected) {
+        return;
+    }
+
+    const balance = Math.abs(beam.tilt);
+
+    if (balance > 0.25) {
+        crystal.health -= 0.15;
+    } else {
+        crystal.health += 0.05;
+    }
+
+    crystal.health = Math.max(
+        0,
+        Math.min(100, crystal.health)
+    );
+
+    if (crystal.health <= 0) {
+        endGame(false, "Crystal balance lost! Game Over.");
+    }
+}
+function updateSunlight() {
+    if (
+        Math.abs(mirror.angle) < 0.2 &&
+        player.x > 650
+    ) {
+        sunlightActive = true;
+        receiver.activated = true;
+    }
+}
 
 function drawGame() {
     ctx.clearRect(0, 0, canvas.width, canvas.height);
 
     drawBackground();
-    drawSunlight();
+    drawPlatforms();
+    drawObstacles();
+    drawCheckpoint();
+    drawBeam();
     drawMirror();
     drawReceiver();
-    drawObstacles();
-    drawPlatforms();
-    drawTarget();
-    drawBeam();
     drawCrystal();
     drawPlayer();
-    drawCrystalHealth();
+
+    if (checkpointMessageTimer > 0) {
+        ctx.fillStyle = "#ffffff";
+        ctx.font = "18px Arial";
+        ctx.fillText("CHECKPOINT SAVED!", 350, 60);
+    }
 
     ctx.fillStyle = "#ffffff";
-    ctx.font = "13px Arial";
-
+    ctx.font = "16px Arial";
     ctx.fillText(
-        crystalOnBeam ? "BALANCED" : "BALANCE THE CRYSTAL",
-        350,
-        315
+        "Crystal Health: " + Math.round(crystal.health) + "%",
+        20,
+        35
     );
 }
 
-// GAME LOOP
+function nextLevel() {
+    if (currentLevel === 1) {
+        currentLevel = 2;
 
-function gameLoop() {
-    if (!gameRunning) return;
+        player.x = 80;
+        player.y = 380;
+        player.velocityY = 0;
 
-    updatePlatforms();
-    updatePlayer();
-    updateCrystalBalance();
+        crystal.collected = false;
+        crystal.health = 100;
+        crystal.x = 650;
+        crystal.y = 210;
 
-    if (!gameRunning) {
-        drawGame();
+        receiver.activated = false;
+        sunlightActive = false;
+
+        checkpointReached = false;
+        checkpoint.x = 430;
+        checkpoint.y = 390;
+
+        beam.tilt = 0;
+        mirror.angle = 0;
+
+        setupLevel();
+
+        levelDisplay.textContent = currentLevel;
+        messageDisplay.textContent =
+            "Level 2! Complete the next crystal challenge.";
+    } else {
+        endGame(true, "Congratulations! You completed both levels!");
+    }
+}
+
+function updateGame() {
+    if (!gameRunning || gameOver) {
         return;
     }
 
-    checkLightPuzzle();
+    updatePlayer();
+    updateMovingPlatforms();
+    updateCrystal();
+    updateBeam();
+    updateSunlight();
+
+    if (checkpointMessageTimer > 0) {
+        checkpointMessageTimer--;
+    }
+
+    if (crystal.collected && receiver.activated) {
+        score += 1;
+        scoreDisplay.textContent = score;
+
+        nextLevel();
+    }
+}
+
+function gameLoop() {
+    if (!gameRunning || gameOver) {
+        return;
+    }
+
+    updateGame();
     drawGame();
 
     animationId = requestAnimationFrame(gameLoop);
 }
 
-// START GAME
-
-function startGame() {
-    if (gameRunning || gameOver) return;
-
-    gameRunning = true;
-
-    messageDisplay.textContent =
-        "Jump with SPACE! Move with Arrow Keys or WASD.";
+function startTimer() {
+    clearInterval(timerInterval);
 
     timerInterval = setInterval(() => {
-        if (!gameRunning) return;
+        if (!gameRunning || gameOver) {
+            return;
+        }
 
         timeLeft--;
         timerDisplay.textContent = timeLeft;
 
         if (timeLeft <= 0) {
-            endGame(false, "Time is up! Press RESTART to try again.");
+            endGame(false, "Time is up! Try again.");
         }
     }, 1000);
+}
 
+function startGame() {
+    if (gameRunning) {
+        return;
+    }
+
+    gameRunning = true;
+    gameOver = false;
+
+    messageDisplay.textContent = "Game started! Collect the crystal.";
+
+    startTimer();
     gameLoop();
 }
 
@@ -955,8 +661,107 @@ function endGame(won, customMessage) {
     clearInterval(timerInterval);
     cancelAnimationFrame(animationId);
 
-messageDisplay.textContent = customMessage ||
-    (won
-        ? "Congratulations! You completed both levels!"
-        : "Game Over! Try again.");
+    messageDisplay.textContent = customMessage ||
+        (won
+            ? "Congratulations! You completed both levels!"
+            : "Game Over! Try again.");
+}
+
+function restartGame() {
+    clearInterval(timerInterval);
+    cancelAnimationFrame(animationId);
+
+    gameRunning = false;
+    gameOver = false;
+
+    currentLevel = 1;
+    score = 0;
+    timeLeft = 120;
+
+    player.x = 80;
+    player.y = 380;
+    player.velocityY = 0;
+    player.onGround = false;
+
+    crystal.x = 300;
+    crystal.y = 350;
+    crystal.collected = false;
+    crystal.health = 100;
+
+    beam.tilt = 0;
+    mirror.angle = 0;
+
+    receiver.activated = false;
+    sunlightActive = false;
+
+    checkpointReached = false;
+    checkpointMessageTimer = 0;
+    checkpoint.x = 430;
+    checkpoint.y = 390;
+
+    crystalRewarded = false;
+
+    setupLevel();
+
+    levelDisplay.textContent = currentLevel;
+    scoreDisplay.textContent = score;
+    timerDisplay.textContent = timeLeft;
+
+    messageDisplay.textContent = "Press Start to play!";
+
+    drawGame();
+}
+
+document.addEventListener("keydown", event => {
+    keys[event.key] = true;
+
+    if (
+        event.key === " " ||
+        event.key.startsWith("Arrow")
+    ) {
+        event.preventDefault();
     }
+});
+
+document.addEventListener("keyup", event => {
+    keys[event.key] = false;
+});
+
+canvas.addEventListener("mousemove", event => {
+    const rect = canvas.getBoundingClientRect();
+
+    const mouseX =
+        (event.clientX - rect.left) *
+        (canvas.width / rect.width);
+
+    const mouseY =
+        (event.clientY - rect.top) *
+        (canvas.height / rect.height);
+
+    if (
+        mouseX >= mirror.x - 40 &&
+        mouseX <= mirror.x + mirror.width + 40 &&
+        mouseY >= mirror.y - 40 &&
+        mouseY <= mirror.y + mirror.height + 40
+    ) {
+        mirror.angle = Math.atan2(
+            mouseY - mirror.y,
+            mouseX - mirror.x
+        ) * 0.2;
+    }
+});
+
+startBtn.addEventListener("click", startGame);
+restartBtn.addEventListener("click", restartGame);
+
+setupLevel();
+
+levelDisplay.textContent = currentLevel;
+scoreDisplay.textContent = score;
+timerDisplay.textContent = timeLeft;
+
+messageDisplay.textContent = "Press Start to play!";
+
+drawGame();
+    
+
