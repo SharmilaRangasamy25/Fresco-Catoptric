@@ -72,11 +72,6 @@ function drawBackground() {
     ctx.fillStyle = gradient;
     ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-    // Floor
-    ctx.fillStyle = "#8b6745";
-    ctx.fillRect(0, 440, canvas.width, 60);
-
-    // Decorative columns
     ctx.fillStyle = "#b99b70";
 
     for (let x = 30; x < 900; x += 210) {
@@ -84,7 +79,9 @@ function drawBackground() {
         ctx.fillRect(x - 10, 75, 38, 12);
     }
 
-    // Platform
+    ctx.fillStyle = "#8b6745";
+    ctx.fillRect(0, 440, canvas.width, 60);
+
     ctx.fillStyle = "#c19a68";
     ctx.fillRect(40, 420, 820, 18);
 }
@@ -100,7 +97,6 @@ function drawPlayer() {
 
 function drawMirror() {
     ctx.save();
-
     ctx.translate(mirror.x, mirror.y);
     ctx.rotate(mirror.angle);
 
@@ -119,21 +115,11 @@ function drawMirror() {
 
 function drawReceiver() {
     ctx.fillStyle = "#f1b93e";
-    ctx.fillRect(
-        receiver.x,
-        receiver.y,
-        receiver.width,
-        receiver.height
-    );
+    ctx.fillRect(receiver.x, receiver.y, receiver.width, receiver.height);
 
     ctx.strokeStyle = "#fff2a8";
     ctx.lineWidth = 3;
-    ctx.strokeRect(
-        receiver.x,
-        receiver.y,
-        receiver.width,
-        receiver.height
-    );
+    ctx.strokeRect(receiver.x, receiver.y, receiver.width, receiver.height);
 }
 
 function drawBeam() {
@@ -203,6 +189,7 @@ function drawTarget() {
 
     ctx.strokeStyle = "#fff0a8";
     ctx.lineWidth = 4;
+
     ctx.strokeRect(
         target.x,
         target.y,
@@ -223,6 +210,23 @@ function drawTarget() {
     ctx.textAlign = "left";
 }
 
+function drawSunlight() {
+    ctx.save();
+
+    ctx.strokeStyle = "#ffe58a";
+    ctx.lineWidth = 5;
+    ctx.shadowColor = "#ffe58a";
+    ctx.shadowBlur = 15;
+
+    ctx.beginPath();
+    ctx.moveTo(0, 40);
+    ctx.lineTo(mirror.x, mirror.y);
+    ctx.lineTo(receiver.x + 20, receiver.y + 15);
+    ctx.stroke();
+
+    ctx.restore();
+}
+
 function updatePlayer() {
     if (keys["ArrowLeft"] || keys["a"]) {
         player.x -= player.speed;
@@ -240,8 +244,15 @@ function updatePlayer() {
         player.y += player.speed;
     }
 
-    player.x = Math.max(0, Math.min(canvas.width - player.width, player.x));
-    player.y = Math.max(0, Math.min(400, player.y));
+    player.x = Math.max(
+        0,
+        Math.min(canvas.width - player.width, player.x)
+    );
+
+    player.y = Math.max(
+        0,
+        Math.min(400, player.y)
+    );
 }
 
 function updateCrystal() {
@@ -260,7 +271,6 @@ function updateCrystal() {
     ) {
         crystal.y = beamTop;
         crystal.velocityY = 0;
-
         crystal.x += Math.sin(beam.angle) * 1.5;
     }
 
@@ -270,7 +280,30 @@ function updateCrystal() {
         crystal.velocityY = 0;
     }
 
-    // Crystal collection target
+    // Player pushes crystal
+    const playerTouchesCrystal =
+        player.x + player.width > crystal.x &&
+        player.x < crystal.x + crystal.width &&
+        player.y + player.height > crystal.y &&
+        player.y < crystal.y + crystal.height;
+
+    if (playerTouchesCrystal && crystal.y + crystal.height >= 400) {
+        const playerCenter = player.x + player.width / 2;
+        const crystalCenter = crystal.x + crystal.width / 2;
+
+        if (playerCenter < crystalCenter) {
+            crystal.x += player.speed;
+        } else {
+            crystal.x -= player.speed;
+        }
+
+        crystal.x = Math.max(
+            0,
+            Math.min(canvas.width - crystal.width, crystal.x)
+        );
+    }
+
+    // Check target collection
     if (
         !collected &&
         crystal.x + crystal.width > target.x &&
@@ -278,39 +311,37 @@ function updateCrystal() {
         crystal.y + crystal.height > target.y &&
         crystal.y < target.y + target.height
     ) {
-        collected = true;
-        score += 100;
-        scoreDisplay.textContent = score;
-
-        messageDisplay.textContent =
-            "Excellent! Crystal collected! +100 points";
-
-        if (level === 1) {
-            level = 2;
-            levelDisplay.textContent = level;
-            messageDisplay.textContent =
-                "Level 2 unlocked! Collect the next crystal.";
-        } else {
-            endGame(true);
-        }
+        completeLevel();
     }
 }
 
-function drawSunlight() {
-    ctx.save();
+function completeLevel() {
+    collected = true;
+    score += 100;
+    scoreDisplay.textContent = score;
 
-    ctx.strokeStyle = "#ffe58a";
-    ctx.lineWidth = 5;
-    ctx.shadowColor = "#ffe58a";
-    ctx.shadowBlur = 15;
+    if (level === 1) {
+        level = 2;
+        levelDisplay.textContent = level;
 
-    ctx.beginPath();
-    ctx.moveTo(0, 40);
-    ctx.lineTo(mirror.x, mirror.y);
-    ctx.lineTo(receiver.x + 20, receiver.y + 15);
-    ctx.stroke();
+        // New Level 2 positions
+        target.x = 80;
+        target.y = 370;
 
-    ctx.restore();
+        crystal.x = 650;
+        crystal.y = 300;
+        crystal.velocityY = 0;
+
+        player.x = 780;
+        player.y = 380;
+
+        collected = false;
+
+        messageDisplay.textContent =
+            "Level 2! Push the crystal towards the left target!";
+    } else {
+        endGame(true);
+    }
 }
 
 function drawGame() {
@@ -341,7 +372,8 @@ function startGame() {
 
     gameRunning = true;
 
-    messageDisplay.textContent = "Game started! Collect the crystal.";
+    messageDisplay.textContent =
+        "Game started! Move and push the crystal to the target.";
 
     timerInterval = setInterval(() => {
         if (!gameRunning) return;
@@ -365,7 +397,7 @@ function endGame(won) {
     cancelAnimationFrame(animationId);
 
     messageDisplay.textContent = won
-        ? "Congratulations! You completed the game!"
+        ? "Congratulations! You completed both levels!"
         : "Time is up! Press RESTART to try again.";
 }
 
@@ -390,6 +422,9 @@ function restartGame() {
 
     beam.angle = 0;
     mirror.angle = 0;
+
+    target.x = 750;
+    target.y = 370;
 
     levelDisplay.textContent = level;
     scoreDisplay.textContent = score;
