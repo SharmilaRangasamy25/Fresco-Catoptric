@@ -16,11 +16,11 @@ let score = 0;
 let timeLeft = 120;
 let timerInterval;
 let animationId;
-
 let keys = {};
-let checkpointReached = false;
-let sunlightActive = false;
-let crystalRewarded = false;
+
+let speedBoostActive = false;
+let speedBoostTime = 0;
+let speedBoostDuration = 5000;
 
 const player = {
     x: 80,
@@ -28,6 +28,8 @@ const player = {
     width: 30,
     height: 40,
     speed: 4,
+    normalSpeed: 4,
+    boostSpeed: 7,
     velocityY: 0,
     jumpPower: -11,
     gravity: 0.5,
@@ -55,6 +57,14 @@ let bonusCrystals = [
     { x: 480, y: 200, collected: false },
     { x: 700, y: 150, collected: false }
 ];
+
+const powerUp = {
+    x: 550,
+    y: 200,
+    width: 25,
+    height: 25,
+    collected: false
+};
 
 const beam = {
     x: 250,
@@ -139,13 +149,9 @@ function setupLevel() {
         { x: 700, y: 150, collected: false }
     ];
 
-    if (currentLevel === 2) {
-        bonusCrystals = [
-            { x: 160, y: 320, collected: false },
-            { x: 400, y: 260, collected: false },
-            { x: 700, y: 140, collected: false }
-        ];
-    }
+    powerUp.x = currentLevel === 1 ? 550 : 600;
+    powerUp.y = currentLevel === 1 ? 200 : 140;
+    powerUp.collected = false;
 }
 
 function drawBackground() {
@@ -178,12 +184,7 @@ function drawBackground() {
 function drawPlatforms() {
     platforms.forEach(platform => {
         ctx.fillStyle = "#8b5a2b";
-        ctx.fillRect(
-            platform.x,
-            platform.y,
-            platform.width,
-            platform.height
-        );
+        ctx.fillRect(platform.x, platform.y, platform.width, platform.height);
 
         ctx.fillStyle = "#e2b66d";
         ctx.fillRect(platform.x, platform.y, platform.width, 5);
@@ -191,17 +192,13 @@ function drawPlatforms() {
 
     movingPlatforms.forEach(platform => {
         ctx.fillStyle = "#b88645";
-        ctx.fillRect(
-            platform.x,
-            platform.y,
-            platform.width,
-            platform.height
-        );
+        ctx.fillRect(platform.x, platform.y, platform.width, platform.height);
     });
 }
 
 function drawPlayer() {
-    ctx.fillStyle = "#f4d6a0";
+    ctx.fillStyle = speedBoostActive ? "#ffff00" : "#f4d6a0";
+
     ctx.fillRect(
         player.x,
         player.y,
@@ -242,11 +239,27 @@ function drawBonusCrystals() {
             ctx.lineTo(item.x, item.y + 10);
             ctx.closePath();
             ctx.fill();
-
-            ctx.fillStyle = "#fff4a3";
-            ctx.fillRect(item.x + 7, item.y + 7, 5, 5);
         }
     });
+}
+
+function drawPowerUp() {
+    if (powerUp.collected) return;
+
+    ctx.fillStyle = "#ffff00";
+    ctx.beginPath();
+    ctx.arc(
+        powerUp.x + powerUp.width / 2,
+        powerUp.y + powerUp.height / 2,
+        15,
+        0,
+        Math.PI * 2
+    );
+    ctx.fill();
+
+    ctx.fillStyle = "#ff8800";
+    ctx.font = "bold 18px Arial";
+    ctx.fillText("⚡", powerUp.x + 4, powerUp.y + 21);
 }
 
 function drawBeam() {
@@ -269,34 +282,19 @@ function drawMirror() {
 
 function drawReceiver() {
     ctx.fillStyle = receiver.activated ? "#00ff88" : "#555";
-    ctx.fillRect(
-        receiver.x,
-        receiver.y,
-        receiver.width,
-        receiver.height
-    );
+    ctx.fillRect(receiver.x, receiver.y, receiver.width, receiver.height);
 }
 
 function drawObstacles() {
     obstacles.forEach(obstacle => {
         ctx.fillStyle = "#c0392b";
-        ctx.fillRect(
-            obstacle.x,
-            obstacle.y,
-            obstacle.width,
-            obstacle.height
-        );
+        ctx.fillRect(obstacle.x, obstacle.y, obstacle.width, obstacle.height);
     });
 }
 
 function drawCheckpoint() {
-    ctx.fillStyle = checkpointReached ? "#00ff88" : "#ffcc00";
-    ctx.fillRect(
-        checkpoint.x,
-        checkpoint.y,
-        checkpoint.width,
-        checkpoint.height
-    );
+    ctx.fillStyle = "#ffcc00";
+    ctx.fillRect(checkpoint.x, checkpoint.y, checkpoint.width, checkpoint.height);
 }
 function isColliding(a, b) {
     return (
@@ -380,7 +378,6 @@ function updatePlayer() {
         player.x = 80;
         player.y = 380;
         player.velocityY = 0;
-        messageDisplay.textContent = "Try again!";
     }
 
     obstacles.forEach(obstacle => {
@@ -430,6 +427,22 @@ function updateBonusCrystals() {
     });
 }
 
+function updatePowerUp() {
+    if (!powerUp.collected && isColliding(player, powerUp)) {
+        powerUp.collected = true;
+        speedBoostActive = true;
+        speedBoostTime = Date.now() + speedBoostDuration;
+        player.speed = player.boostSpeed;
+        messageDisplay.textContent = "Speed Boost Activated!";
+    }
+
+    if (speedBoostActive && Date.now() >= speedBoostTime) {
+        speedBoostActive = false;
+        player.speed = player.normalSpeed;
+        messageDisplay.textContent = "Speed Boost Finished!";
+    }
+}
+
 function updateSunlight() {
     if (
         crystal.collected &&
@@ -447,6 +460,7 @@ function drawGame() {
     drawObstacles();
     drawCrystal();
     drawBonusCrystals();
+    drawPowerUp();
     drawBeam();
     drawMirror();
     drawReceiver();
@@ -454,8 +468,23 @@ function drawGame() {
 
     ctx.fillStyle = "#ffffff";
     ctx.font = "18px Arial";
-    ctx.fillText("Bonus Crystals: " + bonusCrystals.filter(c => c.collected).length + "/3", 20, 35);
-    ctx.fillText("Double Jump: " + (player.maxJumps - player.jumpCount), 20, 60);
+
+    ctx.fillText(
+        "Bonus Crystals: " +
+        bonusCrystals.filter(c => c.collected).length + "/3",
+        20,
+        35
+    );
+
+    if (speedBoostActive) {
+        const remaining = Math.max(
+            0,
+            Math.ceil((speedBoostTime - Date.now()) / 1000)
+        );
+
+        ctx.fillStyle = "#ffff00";
+        ctx.fillText("Speed Boost: " + remaining + "s", 20, 60);
+    }
 
     levelDisplay.textContent = currentLevel;
     scoreDisplay.textContent = score;
@@ -478,8 +507,10 @@ function nextLevel() {
         receiver.activated = false;
         mirror.angle = 0;
 
-        setupLevel();
+        speedBoostActive = false;
+        player.speed = player.normalSpeed;
 
+        setupLevel();
         messageDisplay.textContent = "Level 2 Started!";
     } else {
         endGame("Congratulations! You completed both levels!");
@@ -493,6 +524,7 @@ function updateGame() {
     updateMovingPlatforms();
     updateCrystal();
     updateBonusCrystals();
+    updatePowerUp();
     updateSunlight();
 
     if (crystal.collected && receiver.activated) {
@@ -531,7 +563,7 @@ function startGame() {
     gameRunning = true;
     gameOver = false;
 
-    messageDisplay.textContent = "Collect crystals and reach the receiver!";
+    messageDisplay.textContent = "Collect crystals and power-ups!";
     startTimer();
     gameLoop();
 }
@@ -562,6 +594,10 @@ function restartGame() {
     player.y = 380;
     player.velocityY = 0;
     player.jumpCount = 0;
+    player.speed = player.normalSpeed;
+
+    speedBoostActive = false;
+    speedBoostTime = 0;
 
     crystal.x = 300;
     crystal.y = 350;
@@ -571,6 +607,7 @@ function restartGame() {
     mirror.angle = 0;
 
     setupLevel();
+
     messageDisplay.textContent = "Press Start to play!";
     drawGame();
 }
@@ -585,11 +622,17 @@ document.addEventListener("keydown", event => {
     }
 
     if (event.key === "j" || event.key === "J") {
-        beam.tilt = Math.max(-beam.maxTilt, beam.tilt - beam.tiltSpeed);
+        beam.tilt = Math.max(
+            -beam.maxTilt,
+            beam.tilt - beam.tiltSpeed
+        );
     }
 
     if (event.key === "l" || event.key === "L") {
-        beam.tilt = Math.min(beam.maxTilt, beam.tilt + beam.tiltSpeed);
+        beam.tilt = Math.min(
+            beam.maxTilt,
+            beam.tilt + beam.tiltSpeed
+        );
     }
 });
 
@@ -600,8 +643,11 @@ document.addEventListener("keyup", event => {
 canvas.addEventListener("mousemove", event => {
     const rect = canvas.getBoundingClientRect();
 
-    const mouseX = (event.clientX - rect.left) * (canvas.width / rect.width);
-    const mouseY = (event.clientY - rect.top) * (canvas.height / rect.height);
+    const mouseX = (event.clientX - rect.left) *
+        (canvas.width / rect.width);
+
+    const mouseY = (event.clientY - rect.top) *
+        (canvas.height / rect.height);
 
     mirror.angle = Math.atan2(
         mouseY - mirror.y,
