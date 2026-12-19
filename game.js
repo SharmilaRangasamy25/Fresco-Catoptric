@@ -31,7 +31,9 @@ let player = {
     velocityY: 0,
     jumpPower: -11,
     gravity: 0.5,
-    onGround: false
+    onGround: false,
+    jumpCount: 0,
+    maxJumps: 2
 };
 
 let crystal = {
@@ -183,6 +185,7 @@ function drawPlatforms() {
 
 function drawPlayer() {
     ctx.fillStyle = "#f4d35e";
+
     ctx.fillRect(
         player.x,
         player.y,
@@ -245,6 +248,7 @@ function drawBeam() {
 
     ctx.strokeStyle = "#fff0a8";
     ctx.lineWidth = 2;
+
     ctx.strokeRect(
         -beam.width / 2,
         -beam.height / 2,
@@ -337,6 +341,7 @@ function drawCheckpoint() {
 
     ctx.fillStyle = "#ffffff";
     ctx.font = "12px Arial";
+
     ctx.fillText(
         "CHECK",
         checkpoint.x - 3,
@@ -375,6 +380,7 @@ function respawnPlayer() {
 
     player.velocityY = 0;
     player.onGround = false;
+    player.jumpCount = 0;
 
     crystal.health -= 10;
 
@@ -398,12 +404,29 @@ function updatePlayer() {
         player.x += player.speed;
     }
 
+    // Double jump system
     if (
-        (keys["ArrowUp"] || keys["w"] || keys["W"] || keys[" "]) &&
-        player.onGround
+        (keys["ArrowUp"] ||
+        keys["w"] ||
+        keys["W"] ||
+        keys[" "]) &&
+        player.jumpCount < player.maxJumps
     ) {
-        player.velocityY = player.jumpPower;
-        player.onGround = false;
+        if (!player.jumpKeyPressed) {
+            player.velocityY = player.jumpPower;
+            player.jumpCount++;
+            player.onGround = false;
+            player.jumpKeyPressed = true;
+        }
+    }
+
+    if (
+        !keys["ArrowUp"] &&
+        !keys["w"] &&
+        !keys["W"] &&
+        !keys[" "]
+    ) {
+        player.jumpKeyPressed = false;
     }
 
     if (keys["j"] || keys["J"]) {
@@ -435,6 +458,7 @@ function updatePlayer() {
             player.y = platform.y - player.height;
             player.velocityY = 0;
             player.onGround = true;
+            player.jumpCount = 0;
         }
     });
 
@@ -449,6 +473,7 @@ function updatePlayer() {
             player.y = platform.y - player.height;
             player.velocityY = 0;
             player.onGround = true;
+            player.jumpCount = 0;
         }
     });
 
@@ -492,7 +517,9 @@ function updateCrystal() {
         crystal.collected = true;
         score += 50;
         scoreDisplay.textContent = score;
-        messageDisplay.textContent = "Crystal collected! +50 points";
+
+        messageDisplay.textContent =
+            "Crystal collected! +50 points";
     }
 }
 
@@ -518,6 +545,7 @@ function updateBeam() {
         endGame(false, "Crystal balance lost! Game Over.");
     }
 }
+
 function updateSunlight() {
     if (
         Math.abs(mirror.angle) < 0.2 &&
@@ -527,7 +555,6 @@ function updateSunlight() {
         receiver.activated = true;
     }
 }
-
 function drawGame() {
     ctx.clearRect(0, 0, canvas.width, canvas.height);
 
@@ -549,10 +576,17 @@ function drawGame() {
 
     ctx.fillStyle = "#ffffff";
     ctx.font = "16px Arial";
+
     ctx.fillText(
         "Crystal Health: " + Math.round(crystal.health) + "%",
         20,
         35
+    );
+
+    ctx.fillText(
+        "Jumps: " + player.jumpCount + "/2",
+        20,
+        58
     );
 }
 
@@ -563,6 +597,8 @@ function nextLevel() {
         player.x = 80;
         player.y = 380;
         player.velocityY = 0;
+        player.jumpCount = 0;
+        player.jumpKeyPressed = false;
 
         crystal.collected = false;
         crystal.health = 100;
@@ -582,10 +618,14 @@ function nextLevel() {
         setupLevel();
 
         levelDisplay.textContent = currentLevel;
+
         messageDisplay.textContent =
             "Level 2! Complete the next crystal challenge.";
     } else {
-        endGame(true, "Congratulations! You completed both levels!");
+        endGame(
+            true,
+            "Congratulations! You completed both levels!"
+        );
     }
 }
 
@@ -648,7 +688,8 @@ function startGame() {
     gameRunning = true;
     gameOver = false;
 
-    messageDisplay.textContent = "Game started! Collect the crystal.";
+    messageDisplay.textContent =
+        "Game started! Collect the crystal.";
 
     startTimer();
     gameLoop();
@@ -682,6 +723,8 @@ function restartGame() {
     player.y = 380;
     player.velocityY = 0;
     player.onGround = false;
+    player.jumpCount = 0;
+    player.jumpKeyPressed = false;
 
     crystal.x = 300;
     crystal.y = 350;
@@ -763,5 +806,3 @@ timerDisplay.textContent = timeLeft;
 messageDisplay.textContent = "Press Start to play!";
 
 drawGame();
-    
-
