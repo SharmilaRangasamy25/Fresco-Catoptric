@@ -33,7 +33,13 @@ let player = {
     gravity: 0.5,
     onGround: false,
     jumpCount: 0,
-    maxJumps: 2
+    maxJumps: 2,
+
+    // Player animation properties
+    animationFrame: 0,
+    animationTimer: 0,
+    animationSpeed: 8,
+    animationState: "idle"
 };
 
 let crystal = {
@@ -183,21 +189,90 @@ function drawPlatforms() {
     });
 }
 
+// Player animation drawing
 function drawPlayer() {
-    ctx.fillStyle = "#f4d35e";
+    ctx.save();
 
+    let bounce = 0;
+
+    if (player.animationState === "walking") {
+        bounce = Math.sin(player.animationFrame * 0.8) * 3;
+    }
+
+    if (player.animationState === "jumping") {
+        bounce = -2;
+    }
+
+    const drawY = player.y + bounce;
+
+    // Body
+    ctx.fillStyle = "#f4d35e";
     ctx.fillRect(
         player.x,
-        player.y,
+        drawY,
         player.width,
         player.height
     );
 
-    ctx.fillStyle = "#ffffff";
-    ctx.fillRect(player.x + 17, player.y + 8, 5, 5);
+    // Head
+    ctx.fillStyle = "#ffcf9d";
+    ctx.beginPath();
+    ctx.arc(
+        player.x + 15,
+        drawY + 7,
+        9,
+        0,
+        Math.PI * 2
+    );
+    ctx.fill();
 
+    // Eye
+    ctx.fillStyle = "#333333";
+
+    if (keys["ArrowLeft"] || keys["a"] || keys["A"]) {
+        ctx.fillRect(player.x + 7, drawY + 5, 3, 3);
+    } else {
+        ctx.fillRect(player.x + 20, drawY + 5, 3, 3);
+    }
+
+    // Legs animation
     ctx.fillStyle = "#7b3f24";
-    ctx.fillRect(player.x + 5, player.y + 30, 20, 10);
+
+    if (player.animationState === "walking") {
+        const legMove = Math.sin(
+            player.animationFrame * 0.8
+        ) * 5;
+
+        ctx.fillRect(
+            player.x + 4,
+            drawY + 30,
+            9,
+            10 + legMove
+        );
+
+        ctx.fillRect(
+            player.x + 17,
+            drawY + 30,
+            9,
+            10 - legMove
+        );
+    } else {
+        ctx.fillRect(
+            player.x + 4,
+            drawY + 30,
+            9,
+            10
+        );
+
+        ctx.fillRect(
+            player.x + 17,
+            drawY + 30,
+            9,
+            10
+        );
+    }
+
+    ctx.restore();
 }
 
 function drawCrystal() {
@@ -381,6 +456,7 @@ function respawnPlayer() {
     player.velocityY = 0;
     player.onGround = false;
     player.jumpCount = 0;
+    player.jumpKeyPressed = false;
 
     crystal.health -= 10;
 
@@ -396,15 +472,19 @@ function checkCheckpoint() {
 }
 
 function updatePlayer() {
+    let moving = false;
+
     if (keys["ArrowLeft"] || keys["a"] || keys["A"]) {
         player.x -= player.speed;
+        moving = true;
     }
 
     if (keys["ArrowRight"] || keys["d"] || keys["D"]) {
         player.x += player.speed;
+        moving = true;
     }
 
-    // Double jump system
+    // Double jump
     if (
         (keys["ArrowUp"] ||
         keys["w"] ||
@@ -427,6 +507,27 @@ function updatePlayer() {
         !keys[" "]
     ) {
         player.jumpKeyPressed = false;
+    }
+
+    // Player animation state
+    if (!player.onGround) {
+        player.animationState = "jumping";
+    } else if (moving) {
+        player.animationState = "walking";
+    } else {
+        player.animationState = "idle";
+    }
+
+    if (player.animationState === "walking") {
+        player.animationTimer++;
+
+        if (player.animationTimer >= player.animationSpeed) {
+            player.animationFrame++;
+            player.animationTimer = 0;
+        }
+    } else {
+        player.animationFrame = 0;
+        player.animationTimer = 0;
     }
 
     if (keys["j"] || keys["J"]) {
@@ -555,254 +656,3 @@ function updateSunlight() {
         receiver.activated = true;
     }
 }
-function drawGame() {
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-
-    drawBackground();
-    drawPlatforms();
-    drawObstacles();
-    drawCheckpoint();
-    drawBeam();
-    drawMirror();
-    drawReceiver();
-    drawCrystal();
-    drawPlayer();
-
-    if (checkpointMessageTimer > 0) {
-        ctx.fillStyle = "#ffffff";
-        ctx.font = "18px Arial";
-        ctx.fillText("CHECKPOINT SAVED!", 350, 60);
-    }
-
-    ctx.fillStyle = "#ffffff";
-    ctx.font = "16px Arial";
-
-    ctx.fillText(
-        "Crystal Health: " + Math.round(crystal.health) + "%",
-        20,
-        35
-    );
-
-    ctx.fillText(
-        "Jumps: " + player.jumpCount + "/2",
-        20,
-        58
-    );
-}
-
-function nextLevel() {
-    if (currentLevel === 1) {
-        currentLevel = 2;
-
-        player.x = 80;
-        player.y = 380;
-        player.velocityY = 0;
-        player.jumpCount = 0;
-        player.jumpKeyPressed = false;
-
-        crystal.collected = false;
-        crystal.health = 100;
-        crystal.x = 650;
-        crystal.y = 210;
-
-        receiver.activated = false;
-        sunlightActive = false;
-
-        checkpointReached = false;
-        checkpoint.x = 430;
-        checkpoint.y = 390;
-
-        beam.tilt = 0;
-        mirror.angle = 0;
-
-        setupLevel();
-
-        levelDisplay.textContent = currentLevel;
-
-        messageDisplay.textContent =
-            "Level 2! Complete the next crystal challenge.";
-    } else {
-        endGame(
-            true,
-            "Congratulations! You completed both levels!"
-        );
-    }
-}
-
-function updateGame() {
-    if (!gameRunning || gameOver) {
-        return;
-    }
-
-    updatePlayer();
-    updateMovingPlatforms();
-    updateCrystal();
-    updateBeam();
-    updateSunlight();
-
-    if (checkpointMessageTimer > 0) {
-        checkpointMessageTimer--;
-    }
-
-    if (crystal.collected && receiver.activated) {
-        score += 1;
-        scoreDisplay.textContent = score;
-
-        nextLevel();
-    }
-}
-
-function gameLoop() {
-    if (!gameRunning || gameOver) {
-        return;
-    }
-
-    updateGame();
-    drawGame();
-
-    animationId = requestAnimationFrame(gameLoop);
-}
-
-function startTimer() {
-    clearInterval(timerInterval);
-
-    timerInterval = setInterval(() => {
-        if (!gameRunning || gameOver) {
-            return;
-        }
-
-        timeLeft--;
-        timerDisplay.textContent = timeLeft;
-
-        if (timeLeft <= 0) {
-            endGame(false, "Time is up! Try again.");
-        }
-    }, 1000);
-}
-
-function startGame() {
-    if (gameRunning) {
-        return;
-    }
-
-    gameRunning = true;
-    gameOver = false;
-
-    messageDisplay.textContent =
-        "Game started! Collect the crystal.";
-
-    startTimer();
-    gameLoop();
-}
-
-function endGame(won, customMessage) {
-    gameRunning = false;
-    gameOver = true;
-
-    clearInterval(timerInterval);
-    cancelAnimationFrame(animationId);
-
-    messageDisplay.textContent = customMessage ||
-        (won
-            ? "Congratulations! You completed both levels!"
-            : "Game Over! Try again.");
-}
-
-function restartGame() {
-    clearInterval(timerInterval);
-    cancelAnimationFrame(animationId);
-
-    gameRunning = false;
-    gameOver = false;
-
-    currentLevel = 1;
-    score = 0;
-    timeLeft = 120;
-
-    player.x = 80;
-    player.y = 380;
-    player.velocityY = 0;
-    player.onGround = false;
-    player.jumpCount = 0;
-    player.jumpKeyPressed = false;
-
-    crystal.x = 300;
-    crystal.y = 350;
-    crystal.collected = false;
-    crystal.health = 100;
-
-    beam.tilt = 0;
-    mirror.angle = 0;
-
-    receiver.activated = false;
-    sunlightActive = false;
-
-    checkpointReached = false;
-    checkpointMessageTimer = 0;
-    checkpoint.x = 430;
-    checkpoint.y = 390;
-
-    crystalRewarded = false;
-
-    setupLevel();
-
-    levelDisplay.textContent = currentLevel;
-    scoreDisplay.textContent = score;
-    timerDisplay.textContent = timeLeft;
-
-    messageDisplay.textContent = "Press Start to play!";
-
-    drawGame();
-}
-
-document.addEventListener("keydown", event => {
-    keys[event.key] = true;
-
-    if (
-        event.key === " " ||
-        event.key.startsWith("Arrow")
-    ) {
-        event.preventDefault();
-    }
-});
-
-document.addEventListener("keyup", event => {
-    keys[event.key] = false;
-});
-
-canvas.addEventListener("mousemove", event => {
-    const rect = canvas.getBoundingClientRect();
-
-    const mouseX =
-        (event.clientX - rect.left) *
-        (canvas.width / rect.width);
-
-    const mouseY =
-        (event.clientY - rect.top) *
-        (canvas.height / rect.height);
-
-    if (
-        mouseX >= mirror.x - 40 &&
-        mouseX <= mirror.x + mirror.width + 40 &&
-        mouseY >= mirror.y - 40 &&
-        mouseY <= mirror.y + mirror.height + 40
-    ) {
-        mirror.angle = Math.atan2(
-            mouseY - mirror.y,
-            mouseX - mirror.x
-        ) * 0.2;
-    }
-});
-
-startBtn.addEventListener("click", startGame);
-restartBtn.addEventListener("click", restartGame);
-
-setupLevel();
-
-levelDisplay.textContent = currentLevel;
-scoreDisplay.textContent = score;
-timerDisplay.textContent = timeLeft;
-
-messageDisplay.textContent = "Press Start to play!";
-
-drawGame();
