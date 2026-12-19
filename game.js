@@ -64,6 +64,46 @@ const receiver = {
     height: 35
 };
 
+let obstacles = [];
+
+function setLevelObstacles() {
+    if (level === 1) {
+        obstacles = [
+            { x: 190, y: 285, width: 55, height: 65 },
+            { x: 390, y: 250, width: 65, height: 80 },
+            { x: 610, y: 280, width: 55, height: 65 }
+        ];
+    } else {
+        obstacles = [
+            { x: 170, y: 250, width: 65, height: 80 },
+            { x: 390, y: 290, width: 55, height: 60 },
+            { x: 610, y: 245, width: 70, height: 85 }
+        ];
+    }
+}
+
+function rectanglesOverlap(a, b) {
+    return (
+        a.x < b.x + b.width &&
+        a.x + a.width > b.x &&
+        a.y < b.y + b.height &&
+        a.y + a.height > b.y
+    );
+}
+
+function collidesWithObstacle(object, nextX, nextY) {
+    const nextObject = {
+        x: nextX,
+        y: nextY,
+        width: object.width,
+        height: object.height
+    };
+
+    return obstacles.some(obstacle =>
+        rectanglesOverlap(nextObject, obstacle)
+    );
+}
+
 function drawBackground() {
     const gradient = ctx.createLinearGradient(0, 0, 0, canvas.height);
     gradient.addColorStop(0, "#243747");
@@ -84,6 +124,35 @@ function drawBackground() {
 
     ctx.fillStyle = "#c19a68";
     ctx.fillRect(40, 420, 820, 18);
+}
+
+function drawObstacles() {
+    obstacles.forEach(obstacle => {
+        ctx.fillStyle = "#9b4d35";
+        ctx.fillRect(
+            obstacle.x,
+            obstacle.y,
+            obstacle.width,
+            obstacle.height
+        );
+
+        ctx.fillStyle = "#d28a4f";
+        ctx.fillRect(
+            obstacle.x + 6,
+            obstacle.y + 6,
+            obstacle.width - 12,
+            8
+        );
+
+        ctx.strokeStyle = "#f0bd78";
+        ctx.lineWidth = 3;
+        ctx.strokeRect(
+            obstacle.x,
+            obstacle.y,
+            obstacle.width,
+            obstacle.height
+        );
+    });
 }
 
 function drawPlayer() {
@@ -189,7 +258,6 @@ function drawTarget() {
 
     ctx.strokeStyle = "#fff0a8";
     ctx.lineWidth = 4;
-
     ctx.strokeRect(
         target.x,
         target.y,
@@ -228,50 +296,44 @@ function drawSunlight() {
 }
 
 function updatePlayer() {
-    if (keys["ArrowLeft"] || keys["a"]) {
-        player.x -= player.speed;
-    }
+    let moveX = 0;
+    let moveY = 0;
 
-    if (keys["ArrowRight"] || keys["d"]) {
-        player.x += player.speed;
-    }
+    if (keys["ArrowLeft"] || keys["a"]) moveX -= player.speed;
+    if (keys["ArrowRight"] || keys["d"]) moveX += player.speed;
+    if (keys["ArrowUp"] || keys["w"]) moveY -= player.speed;
+    if (keys["ArrowDown"] || keys["s"]) moveY += player.speed;
 
-    if (keys["ArrowUp"] || keys["w"]) {
-        player.y -= player.speed;
-    }
-
-    if (keys["ArrowDown"] || keys["s"]) {
-        player.y += player.speed;
-    }
-
-    player.x = Math.max(
+    // Horizontal collision check
+    const nextX = Math.max(
         0,
-        Math.min(canvas.width - player.width, player.x)
+        Math.min(canvas.width - player.width, player.x + moveX)
     );
 
-    player.y = Math.max(
+    if (!collidesWithObstacle(player, nextX, player.y)) {
+        player.x = nextX;
+    }
+
+    // Vertical collision check
+    const nextY = Math.max(
         0,
-        Math.min(400, player.y)
+        Math.min(400, player.y + moveY)
     );
+
+    if (!collidesWithObstacle(player, player.x, nextY)) {
+        player.y = nextY;
+    }
 }
 
 function updateCrystal() {
     crystal.velocityY += crystal.gravity;
-    crystal.y += crystal.velocityY;
 
-    // Beam support
-    const beamTop = beam.y - crystal.height;
+    const nextY = crystal.y + crystal.velocityY;
 
-    if (
-        crystal.x + crystal.width > beam.x &&
-        crystal.x < beam.x + beam.width &&
-        crystal.y + crystal.height >= beamTop &&
-        crystal.y + crystal.height <= beam.y + 25 &&
-        crystal.velocityY >= 0
-    ) {
-        crystal.y = beamTop;
+    if (!collidesWithObstacle(crystal, crystal.x, nextY)) {
+        crystal.y = nextY;
+    } else {
         crystal.velocityY = 0;
-        crystal.x += Math.sin(beam.angle) * 1.5;
     }
 
     // Floor support
@@ -281,35 +343,38 @@ function updateCrystal() {
     }
 
     // Player pushes crystal
-    const playerTouchesCrystal =
-        player.x + player.width > crystal.x &&
-        player.x < crystal.x + crystal.width &&
-        player.y + player.height > crystal.y &&
-        player.y < crystal.y + crystal.height;
+    const touching =
+        rectanglesOverlap(player, crystal);
 
-    if (playerTouchesCrystal && crystal.y + crystal.height >= 400) {
+    if (touching && crystal.y + crystal.height >= 390) {
         const playerCenter = player.x + player.width / 2;
         const crystalCenter = crystal.x + crystal.width / 2;
 
+        let pushAmount = 0;
+
         if (playerCenter < crystalCenter) {
-            crystal.x += player.speed;
+            pushAmount = player.speed;
         } else {
-            crystal.x -= player.speed;
+            pushAmount = -player.speed;
         }
 
-        crystal.x = Math.max(
+        const nextCrystalX = Math.max(
             0,
-            Math.min(canvas.width - crystal.width, crystal.x)
+            Math.min(
+                canvas.width - crystal.width,
+                crystal.x + pushAmount
+            )
         );
+
+        if (!collidesWithObstacle(crystal, nextCrystalX, crystal.y)) {
+            crystal.x = nextCrystalX;
+        }
     }
 
-    // Check target collection
+    // Target collection
     if (
         !collected &&
-        crystal.x + crystal.width > target.x &&
-        crystal.x < target.x + target.width &&
-        crystal.y + crystal.height > target.y &&
-        crystal.y < target.y + target.height
+        rectanglesOverlap(crystal, target)
     ) {
         completeLevel();
     }
@@ -324,21 +389,21 @@ function completeLevel() {
         level = 2;
         levelDisplay.textContent = level;
 
-        // New Level 2 positions
         target.x = 80;
         target.y = 370;
 
         crystal.x = 650;
-        crystal.y = 300;
+        crystal.y = 392;
         crystal.velocityY = 0;
 
         player.x = 780;
         player.y = 380;
 
         collected = false;
+        setLevelObstacles();
 
         messageDisplay.textContent =
-            "Level 2! Push the crystal towards the left target!";
+            "Level 2! Avoid obstacles and push crystal to the left target!";
     } else {
         endGame(true);
     }
@@ -351,6 +416,7 @@ function drawGame() {
     drawSunlight();
     drawMirror();
     drawReceiver();
+    drawObstacles();
     drawTarget();
     drawBeam();
     drawCrystal();
@@ -373,7 +439,7 @@ function startGame() {
     gameRunning = true;
 
     messageDisplay.textContent =
-        "Game started! Move and push the crystal to the target.";
+        "Game started! Avoid obstacles and collect the crystal.";
 
     timerInterval = setInterval(() => {
         if (!gameRunning) return;
@@ -425,6 +491,8 @@ function restartGame() {
 
     target.x = 750;
     target.y = 370;
+
+    setLevelObstacles();
 
     levelDisplay.textContent = level;
     scoreDisplay.textContent = score;
@@ -481,4 +549,5 @@ canvas.addEventListener("mousemove", (event) => {
 startBtn.addEventListener("click", startGame);
 restartBtn.addEventListener("click", restartGame);
 
+setLevelObstacles();
 drawGame();
