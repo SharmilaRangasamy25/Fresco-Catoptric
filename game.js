@@ -1,6 +1,7 @@
 const canvas = document.getElementById("gameCanvas");
 const ctx = canvas.getContext("2d");
 
+// HUD Elements
 const levelDisplay = document.getElementById("level");
 const scoreDisplay = document.getElementById("score");
 const timerDisplay = document.getElementById("timer");
@@ -9,13 +10,17 @@ const messageDisplay = document.getElementById("message");
 const startBtn = document.getElementById("startBtn");
 const restartBtn = document.getElementById("restartBtn");
 
+// Game Variables
 let gameRunning = false;
 let gameOver = false;
 let currentLevel = 1;
 let score = 0;
 let timeLeft = 120;
 let timerInterval = null;
+let animationId = null;
+let receiverRewarded = false;
 
+// Player
 const player = {
     x: 100,
     y: 350,
@@ -24,6 +29,7 @@ const player = {
     speed: 5
 };
 
+// Crystal
 const crystal = {
     x: 450,
     y: 300,
@@ -31,6 +37,7 @@ const crystal = {
     height: 25
 };
 
+// Mirror
 const mirror = {
     x: 300,
     y: 220,
@@ -39,6 +46,7 @@ const mirror = {
     angle: 0
 };
 
+// Solar Receiver
 const receiver = {
     x: 750,
     y: 150,
@@ -47,34 +55,53 @@ const receiver = {
     active: false
 };
 
+// Keyboard Controls
 const keys = {};
 
 document.addEventListener("keydown", function(event) {
-    keys[event.key.toLowerCase()] = true;
+    const key = event.key.toLowerCase();
 
-    if (["arrowup", "arrowdown", "arrowleft", "arrowright"].includes(event.key.toLowerCase())) {
+    if (["arrowup", "arrowdown", "arrowleft", "arrowright"].includes(key)) {
         event.preventDefault();
     }
+
+    keys[key] = true;
 });
 
 document.addEventListener("keyup", function(event) {
     keys[event.key.toLowerCase()] = false;
 });
 
+// Mouse Control for Mirror
 canvas.addEventListener("mousemove", function(event) {
+
     if (!gameRunning) return;
 
     const rect = canvas.getBoundingClientRect();
 
-    const mouseX = (event.clientX - rect.left) * canvas.width / rect.width;
+    const mouseX =
+        (event.clientX - rect.left) * canvas.width / rect.width;
 
-    mirror.angle = (mouseX - mirror.x) / 100;
+    const mouseY =
+        (event.clientY - rect.top) * canvas.height / rect.height;
+
+    const mirrorCenterX = mirror.x + mirror.width / 2;
+    const mirrorCenterY = mirror.y + mirror.height / 2;
+
+    mirror.angle = Math.atan2(
+        mouseY - mirrorCenterY,
+        mouseX - mirrorCenterX
+    );
 
     mirror.angle = Math.max(-0.7, Math.min(0.7, mirror.angle));
 });
 
+// Draw Background
 function drawBackground() {
-    const gradient = ctx.createLinearGradient(0, 0, 0, canvas.height);
+
+    const gradient = ctx.createLinearGradient(
+        0, 0, 0, canvas.height
+    );
 
     gradient.addColorStop(0, "#d7b77d");
     gradient.addColorStop(1, "#65452d");
@@ -82,40 +109,42 @@ function drawBackground() {
     ctx.fillStyle = gradient;
     ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-    // Renaissance dome
-
+    // Renaissance Dome
     ctx.fillStyle = "#8e6844";
+
     ctx.beginPath();
     ctx.arc(450, 100, 300, Math.PI, 0);
     ctx.fill();
 
-    // Dome decorative lines
-
+    // Decorative Dome Lines
     ctx.strokeStyle = "#d7ad68";
     ctx.lineWidth = 3;
 
     for (let i = 0; i < 5; i++) {
+
         ctx.beginPath();
         ctx.arc(450, 100, 80 + i * 45, Math.PI, 0);
         ctx.stroke();
     }
 
     // Scaffolding
-
     ctx.strokeStyle = "#49301e";
     ctx.lineWidth = 7;
 
     ctx.beginPath();
+
     ctx.moveTo(50, 400);
     ctx.lineTo(850, 400);
+
     ctx.moveTo(150, 250);
     ctx.lineTo(150, 450);
+
     ctx.moveTo(700, 220);
     ctx.lineTo(700, 450);
+
     ctx.stroke();
 
     // Platforms
-
     ctx.fillStyle = "#59402b";
 
     ctx.fillRect(50, 400, 250, 20);
@@ -123,28 +152,48 @@ function drawBackground() {
     ctx.fillRect(650, 400, 200, 20);
 
     ctx.fillStyle = "#b88c53";
+
     ctx.fillRect(50, 400, 250, 5);
     ctx.fillRect(350, 400, 200, 5);
     ctx.fillRect(650, 400, 200, 5);
 }
 
+// Draw Sun
 function drawSunlight() {
+
     ctx.fillStyle = "#ffe9a1";
 
     ctx.beginPath();
     ctx.arc(80, 70, 25, 0, Math.PI * 2);
     ctx.fill();
 
-    ctx.strokeStyle = "rgba(255, 230, 120, 0.7)";
-    ctx.lineWidth = 4;
+    // Sun rays
+    ctx.strokeStyle = "#fff1b0";
+    ctx.lineWidth = 3;
 
-    ctx.beginPath();
-    ctx.moveTo(100, 90);
-    ctx.lineTo(mirror.x, mirror.y);
-    ctx.stroke();
+    for (let i = 0; i < 8; i++) {
+
+        const angle = i * Math.PI / 4;
+
+        ctx.beginPath();
+
+        ctx.moveTo(
+            80 + Math.cos(angle) * 32,
+            70 + Math.sin(angle) * 32
+        );
+
+        ctx.lineTo(
+            80 + Math.cos(angle) * 45,
+            70 + Math.sin(angle) * 45
+        );
+
+        ctx.stroke();
+    }
 }
 
+// Draw Mirror
 function drawMirror() {
+
     ctx.save();
 
     ctx.translate(
@@ -155,6 +204,7 @@ function drawMirror() {
     ctx.rotate(mirror.angle);
 
     ctx.fillStyle = "#bde7e8";
+
     ctx.fillRect(
         -mirror.width / 2,
         -mirror.height / 2,
@@ -164,6 +214,7 @@ function drawMirror() {
 
     ctx.strokeStyle = "#ffffff";
     ctx.lineWidth = 2;
+
     ctx.strokeRect(
         -mirror.width / 2,
         -mirror.height / 2,
@@ -173,14 +224,23 @@ function drawMirror() {
 
     ctx.restore();
 
-    // Mirror support
-
+    // Mirror Support
     ctx.fillStyle = "#563c26";
-    ctx.fillRect(mirror.x + 28, mirror.y + 12, 8, 35);
+
+    ctx.fillRect(
+        mirror.x + 28,
+        mirror.y + 12,
+        8,
+        35
+    );
 }
 
+// Draw Solar Receiver
 function drawReceiver() {
-    ctx.fillStyle = receiver.active ? "#64ff8c" : "#d9a43b";
+
+    ctx.fillStyle = receiver.active
+        ? "#64ff8c"
+        : "#d9a43b";
 
     ctx.fillRect(
         receiver.x,
@@ -191,6 +251,7 @@ function drawReceiver() {
 
     ctx.strokeStyle = "#fff0bd";
     ctx.lineWidth = 3;
+
     ctx.strokeRect(
         receiver.x,
         receiver.y,
@@ -200,17 +261,26 @@ function drawReceiver() {
 
     ctx.fillStyle = "#fff5cf";
     ctx.font = "12px Arial";
-    ctx.fillText("SOLAR", receiver.x + 4, receiver.y + 25);
+
+    ctx.fillText(
+        "SOLAR",
+        receiver.x + 4,
+        receiver.y + 25
+    );
 }
 
+// Draw Crystal
 function drawCrystal() {
+
     ctx.fillStyle = "#a8f5ff";
 
     ctx.beginPath();
+
     ctx.moveTo(crystal.x + 12, crystal.y);
     ctx.lineTo(crystal.x + 25, crystal.y + 12);
     ctx.lineTo(crystal.x + 12, crystal.y + 25);
     ctx.lineTo(crystal.x, crystal.y + 12);
+
     ctx.closePath();
     ctx.fill();
 
@@ -219,7 +289,9 @@ function drawCrystal() {
     ctx.stroke();
 }
 
+// Draw Player
 function drawPlayer() {
+
     ctx.fillStyle = "#65402b";
 
     ctx.fillRect(
@@ -230,15 +302,114 @@ function drawPlayer() {
     );
 
     ctx.fillStyle = "#f4d29b";
-    ctx.fillRect(player.x + 6, player.y + 5, 18, 12);
+
+    ctx.fillRect(
+        player.x + 6,
+        player.y + 5,
+        18,
+        12
+    );
 
     ctx.fillStyle = "#2c2118";
+
     ctx.fillRect(player.x + 5, player.y + 25, 8, 10);
     ctx.fillRect(player.x + 18, player.y + 25, 8, 10);
 }
 
+// Calculate Sunlight Reflection
+function updateReflection() {
+
+    const mirrorX = mirror.x + mirror.width / 2;
+    const mirrorY = mirror.y + mirror.height / 2;
+
+    const sunX = 80;
+    const sunY = 70;
+
+    // Incoming Sunlight Direction
+    let dx = mirrorX - sunX;
+    let dy = mirrorY - sunY;
+
+    const length = Math.sqrt(dx * dx + dy * dy);
+
+    dx /= length;
+    dy /= length;
+
+    // Mirror Direction
+    const tx = Math.cos(mirror.angle);
+    const ty = Math.sin(mirror.angle);
+
+    // Reflection Calculation
+    const dot = dx * tx + dy * ty;
+
+    const rx = 2 * dot * tx - dx;
+    const ry = 2 * dot * ty - dy;
+
+    // Draw Reflected Sunlight
+    ctx.strokeStyle = "#fff36b";
+    ctx.lineWidth = 4;
+
+    ctx.shadowColor = "#fff36b";
+    ctx.shadowBlur = 12;
+
+    ctx.beginPath();
+
+    ctx.moveTo(mirrorX, mirrorY);
+
+    ctx.lineTo(
+        mirrorX + rx * 800,
+        mirrorY + ry * 800
+    );
+
+    ctx.stroke();
+
+    ctx.shadowBlur = 0;
+
+    // Check Receiver Hit
+    let hit = false;
+
+    for (let distance = 0; distance < 800; distance += 5) {
+
+        const beamX = mirrorX + rx * distance;
+        const beamY = mirrorY + ry * distance;
+
+        if (
+            beamX >= receiver.x &&
+            beamX <= receiver.x + receiver.width &&
+            beamY >= receiver.y &&
+            beamY <= receiver.y + receiver.height
+        ) {
+            hit = true;
+            break;
+        }
+    }
+
+    receiver.active = hit;
+
+    if (hit && !receiverRewarded) {
+
+        score += 100;
+        receiverRewarded = true;
+
+        messageDisplay.textContent =
+            "Solar Receiver Activated! +100 Points!";
+    }
+
+    if (!hit) {
+        receiverRewarded = false;
+    }
+
+    updateHUD();
+}
+
+// Draw Complete Game
 function drawGame() {
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    ctx.clearRect(
+        0,
+        0,
+        canvas.width,
+        canvas.height
+    );
 
     drawBackground();
     drawSunlight();
@@ -248,7 +419,9 @@ function drawGame() {
     drawPlayer();
 }
 
+// Player Movement
 function movePlayer() {
+
     if (keys["arrowleft"] || keys["a"]) {
         player.x -= player.speed;
     }
@@ -265,26 +438,42 @@ function movePlayer() {
         player.y += player.speed;
     }
 
-    player.x = Math.max(0, Math.min(canvas.width - player.width, player.x));
-    player.y = Math.max(0, Math.min(canvas.height - player.height, player.y));
+    player.x = Math.max(
+        0,
+        Math.min(canvas.width - player.width, player.x)
+    );
+
+    player.y = Math.max(
+        0,
+        Math.min(canvas.height - player.height, player.y)
+    );
 }
 
+// Update HUD
 function updateHUD() {
+
     levelDisplay.textContent = currentLevel;
     scoreDisplay.textContent = score;
     timerDisplay.textContent = timeLeft;
 }
 
+// Main Game Loop
 function gameLoop() {
+
     if (!gameRunning) return;
 
     movePlayer();
+
     drawGame();
 
-    requestAnimationFrame(gameLoop);
+    updateReflection();
+
+    animationId = requestAnimationFrame(gameLoop);
 }
 
+// Start Game
 function startGame() {
+
     if (gameRunning) return;
 
     if (gameOver) {
@@ -292,31 +481,48 @@ function startGame() {
     }
 
     gameRunning = true;
-    messageDisplay.textContent = "Explore the Renaissance dome!";
+
+    messageDisplay.textContent =
+        "Explore the Renaissance Dome!";
 
     if (!timerInterval) {
+
         timerInterval = setInterval(function() {
+
             if (!gameRunning) return;
 
             timeLeft--;
+
             updateHUD();
 
             if (timeLeft <= 0) {
+
                 gameRunning = false;
                 gameOver = true;
+
                 clearInterval(timerInterval);
                 timerInterval = null;
-                messageDisplay.textContent = "Time's up! Game Over!";
+
+                messageDisplay.textContent =
+                    "Time's Up! Game Over!";
             }
+
         }, 1000);
     }
 
     gameLoop();
 }
 
+// Restart Game
 function restartGame() {
+
     clearInterval(timerInterval);
     timerInterval = null;
+
+    if (animationId) {
+        cancelAnimationFrame(animationId);
+        animationId = null;
+    }
 
     gameRunning = false;
     gameOver = false;
@@ -329,16 +535,26 @@ function restartGame() {
     player.y = 350;
 
     mirror.angle = 0;
+
     receiver.active = false;
+    receiverRewarded = false;
+
+    Object.keys(keys).forEach(function(key) {
+        keys[key] = false;
+    });
 
     updateHUD();
     drawGame();
 
-    messageDisplay.textContent = "Game restarted! Press START GAME.";
+    messageDisplay.textContent =
+        "Game restarted! Press START GAME.";
 }
 
+// Button Events
 startBtn.addEventListener("click", startGame);
+
 restartBtn.addEventListener("click", restartGame);
 
+// Initial Game Display
 updateHUD();
 drawGame();
