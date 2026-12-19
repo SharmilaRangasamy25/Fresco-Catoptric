@@ -8,6 +8,7 @@ const messageDisplay = document.getElementById("message");
 
 const startBtn = document.getElementById("startBtn");
 const restartBtn = document.getElementById("restartBtn");
+const musicBtn = document.getElementById("musicBtn");
 
 // SOUND SYSTEM
 let audioContext = null;
@@ -32,19 +33,16 @@ function playSound(frequency, duration, type = "sine") {
 
     oscillator.type = type;
     oscillator.frequency.setValueAtTime(
-        frequency,
-        audioContext.currentTime
+        frequency, audioContext.currentTime
     );
 
     gain.gain.setValueAtTime(0.15, audioContext.currentTime);
     gain.gain.exponentialRampToValueAtTime(
-        0.001,
-        audioContext.currentTime + duration
+        0.001, audioContext.currentTime + duration
     );
 
     oscillator.connect(gain);
     gain.connect(audioContext.destination);
-
     oscillator.start();
     oscillator.stop(audioContext.currentTime + duration);
 }
@@ -75,6 +73,69 @@ function playVictorySound() {
     setTimeout(() => {
         playSound(1200, 0.3, "triangle");
     }, 200);
+}
+
+// BACKGROUND MUSIC SYSTEM
+let musicEnabled = true;
+let musicInterval = null;
+let musicNoteIndex = 0;
+
+const musicNotes = [
+    523, 659, 784, 659,
+    587, 698, 880, 698,
+    523, 659, 784, 1046,
+    880, 784, 659, 587
+];
+
+function startBackgroundMusic() {
+    if (!musicEnabled || musicInterval !== null) return;
+
+    initializeSound();
+
+    musicNoteIndex = 0;
+
+    musicInterval = setInterval(() => {
+        if (!musicEnabled || !gameRunning || gameOver) {
+            stopBackgroundMusic();
+            return;
+        }
+
+        playSound(
+            musicNotes[musicNoteIndex],
+            0.28,
+            "triangle"
+        );
+
+        musicNoteIndex =
+            (musicNoteIndex + 1) % musicNotes.length;
+
+    }, 350);
+}
+
+function stopBackgroundMusic() {
+    if (musicInterval !== null) {
+        clearInterval(musicInterval);
+        musicInterval = null;
+    }
+}
+
+function updateMusicButton() {
+    if (musicBtn) {
+        musicBtn.textContent = musicEnabled
+            ? "MUSIC: ON"
+            : "MUSIC: OFF";
+    }
+}
+
+function toggleBackgroundMusic() {
+    musicEnabled = !musicEnabled;
+    updateMusicButton();
+
+    if (musicEnabled && gameRunning && !gameOver) {
+        startBackgroundMusic();
+    } else {
+        stopBackgroundMusic();
+    }
 }
 
 // GAME VARIABLES
@@ -495,6 +556,7 @@ function updatePlayer() {
         invincible = false;
     }
 }
+
 function updateMovingPlatforms() {
     movingPlatforms.forEach(platform => {
         platform.x += platform.speed * platform.direction;
@@ -601,13 +663,11 @@ function drawGame() {
     scoreDisplay.textContent = score;
     timerDisplay.textContent = timeLeft;
 }
-
 function drawEndScreen() {
     ctx.fillStyle = "rgba(0, 0, 0, 0.78)";
     ctx.fillRect(0, 0, canvas.width, canvas.height);
 
     ctx.textAlign = "center";
-
     ctx.fillStyle = victory ? "#00ff99" : "#ff5555";
     ctx.font = "bold 52px Arial";
 
@@ -716,6 +776,7 @@ function startGame() {
     messageDisplay.textContent = "Collect crystals and avoid obstacles!";
 
     startTimer();
+    startBackgroundMusic();
     gameLoop();
 }
 
@@ -727,6 +788,8 @@ function endGame(message, isVictory) {
 
     clearInterval(timerInterval);
     cancelAnimationFrame(animationId);
+
+    stopBackgroundMusic();
 
     if (victory) {
         playVictorySound();
@@ -743,6 +806,7 @@ function endGame(message, isVictory) {
 function restartGame() {
     clearInterval(timerInterval);
     cancelAnimationFrame(animationId);
+    stopBackgroundMusic();
 
     gameRunning = false;
     gameOver = false;
@@ -782,6 +846,7 @@ function restartGame() {
 
     messageDisplay.textContent = "Press Start to play!";
     drawGame();
+    updateMusicButton();
 }
 
 document.addEventListener("keydown", event => {
@@ -829,7 +894,9 @@ canvas.addEventListener("mousemove", event => {
 
 startBtn.addEventListener("click", startGame);
 restartBtn.addEventListener("click", restartGame);
+musicBtn.addEventListener("click", toggleBackgroundMusic);
 
 setupLevel();
+updateMusicButton();
 messageDisplay.textContent = "Press Start to play!";
 drawGame();
