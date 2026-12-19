@@ -20,6 +20,10 @@ let collected = false;
 let lightAligned = false;
 let lightScoreAwarded = false;
 
+let crystalOnBeam = false;
+let crystalHasFallen = false;
+let balanceFrames = 0;
+
 const keys = {};
 
 const player = {
@@ -35,6 +39,7 @@ const crystal = {
     y: 280,
     width: 22,
     height: 28,
+    velocityX: 0,
     velocityY: 0,
     gravity: 0.35,
     health: 100,
@@ -110,7 +115,6 @@ function collidesWithObstacle(object, nextX, nextY) {
     );
 }
 
-// Calculate the reflected sunlight direction
 function getReflectedRay() {
     const sourceX = 0;
     const sourceY = 40;
@@ -118,28 +122,22 @@ function getReflectedRay() {
     let dx = mirror.x - sourceX;
     let dy = mirror.y - sourceY;
 
-    const incomingLength = Math.hypot(dx, dy);
+    const length = Math.hypot(dx, dy);
 
-    dx /= incomingLength;
-    dy /= incomingLength;
+    dx /= length;
+    dy /= length;
 
-    // Mirror direction
     const tangentX = Math.cos(mirror.angle);
     const tangentY = Math.sin(mirror.angle);
 
     const dot = dx * tangentX + dy * tangentY;
 
-    // Reflection formula
-    const reflectedX = 2 * dot * tangentX - dx;
-    const reflectedY = 2 * dot * tangentY - dy;
-
     return {
-        x: reflectedX,
-        y: reflectedY
+        x: 2 * dot * tangentX - dx,
+        y: 2 * dot * tangentY - dy
     };
 }
 
-// Check whether reflected sunlight reaches receiver
 function checkLightPuzzle() {
     const ray = getReflectedRay();
 
@@ -147,13 +145,11 @@ function checkLightPuzzle() {
 
     if (ray.x <= 0) return;
 
-    const distance =
-        (receiver.x - mirror.x) / ray.x;
+    const distance = (receiver.x - mirror.x) / ray.x;
 
     if (distance < 0) return;
 
-    const hitY =
-        mirror.y + ray.y * distance;
+    const hitY = mirror.y + ray.y * distance;
 
     if (
         hitY >= receiver.y &&
@@ -167,7 +163,7 @@ function checkLightPuzzle() {
             scoreDisplay.textContent = score;
 
             messageDisplay.textContent =
-                "Perfect reflection! Receiver activated! +50 points";
+                "Receiver activated! Sunlight puzzle completed! +50";
         }
     }
 }
@@ -179,7 +175,7 @@ function damageCrystal(amount) {
     crystal.impactCooldown = 30;
 
     messageDisplay.textContent =
-        "Warning! Crystal damaged. Health: " + crystal.health + "%";
+        "Crystal damaged! Health: " + crystal.health + "%";
 
     if (crystal.health <= 0) {
         endGame(false, "Crystal health reached zero! Game over.");
@@ -188,6 +184,7 @@ function damageCrystal(amount) {
 
 function drawBackground() {
     const gradient = ctx.createLinearGradient(0, 0, 0, canvas.height);
+
     gradient.addColorStop(0, "#243747");
     gradient.addColorStop(1, "#60452f");
 
@@ -211,6 +208,7 @@ function drawBackground() {
 function drawObstacles() {
     obstacles.forEach(obstacle => {
         ctx.fillStyle = "#9b4d35";
+
         ctx.fillRect(
             obstacle.x,
             obstacle.y,
@@ -219,6 +217,7 @@ function drawObstacles() {
         );
 
         ctx.fillStyle = "#d28a4f";
+
         ctx.fillRect(
             obstacle.x + 6,
             obstacle.y + 6,
@@ -228,6 +227,7 @@ function drawObstacles() {
 
         ctx.strokeStyle = "#f0bd78";
         ctx.lineWidth = 3;
+
         ctx.strokeRect(
             obstacle.x,
             obstacle.y,
@@ -239,7 +239,13 @@ function drawObstacles() {
 
 function drawPlayer() {
     ctx.fillStyle = "#e5b75b";
-    ctx.fillRect(player.x, player.y, player.width, player.height);
+
+    ctx.fillRect(
+        player.x,
+        player.y,
+        player.width,
+        player.height
+    );
 
     ctx.fillStyle = "#38271d";
     ctx.fillRect(player.x + 5, player.y + 8, 5, 5);
@@ -291,6 +297,7 @@ function drawReceiver() {
 
     ctx.fillStyle = "#ffffff";
     ctx.font = "12px Arial";
+
     ctx.fillText(
         lightAligned ? "ACTIVE" : "RECEIVER",
         receiver.x - 5,
@@ -309,6 +316,7 @@ function drawBeam() {
     ctx.rotate(beam.angle);
 
     ctx.fillStyle = "#a87948";
+
     ctx.fillRect(
         -beam.width / 2,
         -beam.height / 2,
@@ -338,6 +346,7 @@ function drawCrystal() {
     );
 
     ctx.fillStyle = "#55e5ff";
+
     ctx.beginPath();
     ctx.moveTo(0, -16);
     ctx.lineTo(13, -4);
@@ -439,22 +448,169 @@ function drawSunlight() {
     ctx.shadowColor = "#ffe58a";
     ctx.shadowBlur = 15;
 
-    // Incoming sunlight
     ctx.beginPath();
     ctx.moveTo(0, 40);
     ctx.lineTo(mirror.x, mirror.y);
     ctx.stroke();
 
-    // Reflected sunlight
     ctx.beginPath();
     ctx.moveTo(mirror.x, mirror.y);
+
     ctx.lineTo(
         mirror.x + ray.x * 700,
         mirror.y + ray.y * 700
     );
+
     ctx.stroke();
 
     ctx.restore();
+}
+
+// Calculate the top surface of the tilted beam
+function getBeamSurfaceY(crystalCenterX) {
+    const beamCenterX = beam.x + beam.width / 2;
+    const beamCenterY = beam.y + beam.height / 2;
+
+    const distanceX = crystalCenterX - beamCenterX;
+
+    return (
+        beamCenterY +
+        distanceX * Math.tan(beam.angle) -
+        crystal.height / 2 -
+        beam.height / 2
+    );
+}
+
+// Check whether the crystal is supported by the beam
+function checkBeamSupport() {
+    const crystalCenterX = crystal.x + crystal.width / 2;
+    const beamCenterX = beam.x + beam.width / 2;
+
+    const horizontalDistance =
+        Math.abs(crystalCenterX - beamCenterX);
+
+    const beamReach =
+        (beam.width / 2) * Math.cos(beam.angle);
+
+    const surfaceY = getBeamSurfaceY(crystalCenterX);
+
+    const crystalBottom = crystal.y + crystal.height;
+
+    if (
+        horizontalDistance <= beamReach &&
+        crystalBottom >= surfaceY - 5 &&
+        crystalBottom <= surfaceY + 12 &&
+        crystal.velocityY >= 0
+    ) {
+        crystal.y = surfaceY - crystal.height;
+        crystal.velocityY = 0;
+
+        return true;
+    }
+
+    return false;
+}
+
+// Balance and movement physics
+function updateCrystalBalance() {
+    const wasOnBeam = crystalOnBeam;
+
+    crystal.velocityY += crystal.gravity;
+    crystal.y += crystal.velocityY;
+
+    crystalOnBeam = checkBeamSupport();
+
+    if (crystalOnBeam) {
+        // Beam tilt makes the crystal slide
+        crystal.velocityX += Math.sin(beam.angle) * 0.12;
+
+        // Friction reduces sliding speed
+        crystal.velocityX *= 0.985;
+
+        crystal.x += crystal.velocityX;
+
+        balanceFrames++;
+
+        if (balanceFrames >= 180) {
+            score += 25;
+            scoreDisplay.textContent = score;
+            balanceFrames = 0;
+
+            messageDisplay.textContent =
+                "Great balance! +25 bonus points";
+        }
+    } else {
+        balanceFrames = 0;
+
+        if (wasOnBeam && !crystalHasFallen) {
+            crystalHasFallen = true;
+            damageCrystal(20);
+
+            if (!gameRunning) return;
+        }
+    }
+
+    // Crystal cannot leave the canvas
+    if (crystal.x < 0) {
+        crystal.x = 0;
+        crystal.velocityX = 0;
+    }
+
+    if (crystal.x + crystal.width > canvas.width) {
+        crystal.x = canvas.width - crystal.width;
+        crystal.velocityX = 0;
+    }
+
+    // Obstacle collision
+    if (collidesWithObstacle(crystal, crystal.x, crystal.y)) {
+        crystal.velocityX = 0;
+        crystal.velocityY = 0;
+        damageCrystal(10);
+
+        if (!gameRunning) return;
+    }
+
+    // Floor support
+    if (crystal.y + crystal.height >= 420) {
+        crystal.y = 420 - crystal.height;
+        crystal.velocityY = 0;
+    }
+
+    if (crystal.impactCooldown > 0) {
+        crystal.impactCooldown--;
+    }
+
+    // Player can push the crystal
+    if (
+        rectanglesOverlap(player, crystal) &&
+        crystal.y + crystal.height >= 390
+    ) {
+        const playerCenter = player.x + player.width / 2;
+        const crystalCenter = crystal.x + crystal.width / 2;
+
+        const pushAmount =
+            playerCenter < crystalCenter ? player.speed : -player.speed;
+
+        const nextCrystalX = Math.max(
+            0,
+            Math.min(
+                canvas.width - crystal.width,
+                crystal.x + pushAmount
+            )
+        );
+
+        if (!collidesWithObstacle(crystal, nextCrystalX, crystal.y)) {
+            crystal.x = nextCrystalX;
+        } else {
+            damageCrystal(15);
+        }
+    }
+
+    if (!gameRunning) return;
+
+    if (!collected && rectanglesOverlap(crystal, target)) {
+        completeLevel();
+    }
 }
 
 function updatePlayer() {
@@ -485,61 +641,6 @@ function updatePlayer() {
     }
 }
 
-function updateCrystal() {
-    if (crystal.impactCooldown > 0) {
-        crystal.impactCooldown--;
-    }
-
-    crystal.velocityY += crystal.gravity;
-
-    const nextY = crystal.y + crystal.velocityY;
-
-    if (collidesWithObstacle(crystal, crystal.x, nextY)) {
-        crystal.velocityY = 0;
-        damageCrystal(10);
-    } else {
-        crystal.y = nextY;
-    }
-
-    if (!gameRunning) return;
-
-    if (crystal.y + crystal.height >= 420) {
-        crystal.y = 420 - crystal.height;
-        crystal.velocityY = 0;
-    }
-
-    if (
-        rectanglesOverlap(player, crystal) &&
-        crystal.y + crystal.height >= 390
-    ) {
-        const playerCenter = player.x + player.width / 2;
-        const crystalCenter = crystal.x + crystal.width / 2;
-
-        const pushAmount =
-            playerCenter < crystalCenter ? player.speed : -player.speed;
-
-        const nextCrystalX = Math.max(
-            0,
-            Math.min(
-                canvas.width - crystal.width,
-                crystal.x + pushAmount
-            )
-        );
-
-        if (collidesWithObstacle(crystal, nextCrystalX, crystal.y)) {
-            damageCrystal(15);
-        } else {
-            crystal.x = nextCrystalX;
-        }
-    }
-
-    if (!gameRunning) return;
-
-    if (!collected && rectanglesOverlap(crystal, target)) {
-        completeLevel();
-    }
-}
-
 function completeLevel() {
     collected = true;
     score += 100;
@@ -554,9 +655,14 @@ function completeLevel() {
 
         crystal.x = 650;
         crystal.y = 392;
+        crystal.velocityX = 0;
         crystal.velocityY = 0;
         crystal.health = 100;
         crystal.impactCooldown = 0;
+
+        crystalOnBeam = false;
+        crystalHasFallen = false;
+        balanceFrames = 0;
 
         player.x = 780;
         player.y = 380;
@@ -568,7 +674,7 @@ function completeLevel() {
         setLevelObstacles();
 
         messageDisplay.textContent =
-            "Level 2! Activate the receiver and collect the crystal!";
+            "Level 2! Balance the crystal and reach the target!";
     } else {
         endGame(true, "Congratulations! Both levels completed!");
     }
@@ -587,13 +693,22 @@ function drawGame() {
     drawCrystal();
     drawPlayer();
     drawCrystalHealth();
+
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "13px Arial";
+
+    ctx.fillText(
+        crystalOnBeam ? "BALANCED" : "BALANCE THE CRYSTAL",
+        350,
+        315
+    );
 }
 
 function gameLoop() {
     if (!gameRunning) return;
 
     updatePlayer();
-    updateCrystal();
+    updateCrystalBalance();
 
     if (!gameRunning) {
         drawGame();
@@ -612,7 +727,7 @@ function startGame() {
     gameRunning = true;
 
     messageDisplay.textContent =
-        "Adjust the mirror to direct sunlight into the receiver!";
+        "Balance the crystal! Use J and L to tilt the beam.";
 
     timerInterval = setInterval(() => {
         if (!gameRunning) return;
@@ -656,11 +771,16 @@ function restartGame() {
     lightAligned = false;
     lightScoreAwarded = false;
 
+    crystalOnBeam = false;
+    crystalHasFallen = false;
+    balanceFrames = 0;
+
     player.x = 80;
     player.y = 380;
 
     crystal.x = 450;
     crystal.y = 280;
+    crystal.velocityX = 0;
     crystal.velocityY = 0;
     crystal.health = 100;
     crystal.impactCooldown = 0;
@@ -683,7 +803,7 @@ function restartGame() {
     drawGame();
 }
 
-document.addEventListener("keydown", (event) => {
+document.addEventListener("keydown", event => {
     keys[event.key] = true;
 
     if (
@@ -701,11 +821,11 @@ document.addEventListener("keydown", (event) => {
     }
 });
 
-document.addEventListener("keyup", (event) => {
+document.addEventListener("keyup", event => {
     keys[event.key] = false;
 });
 
-canvas.addEventListener("mousemove", (event) => {
+canvas.addEventListener("mousemove", event => {
     const rect = canvas.getBoundingClientRect();
 
     const mouseX =
