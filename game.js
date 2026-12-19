@@ -33,7 +33,10 @@ const crystal = {
     width: 22,
     height: 28,
     velocityY: 0,
-    gravity: 0.35
+    gravity: 0.35,
+    health: 100,
+    maxHealth: 100,
+    impactCooldown: 0
 };
 
 const beam = {
@@ -102,6 +105,20 @@ function collidesWithObstacle(object, nextX, nextY) {
     return obstacles.some(obstacle =>
         rectanglesOverlap(nextObject, obstacle)
     );
+}
+
+function damageCrystal(amount) {
+    if (crystal.impactCooldown > 0) return;
+
+    crystal.health = Math.max(0, crystal.health - amount);
+    crystal.impactCooldown = 30;
+
+    messageDisplay.textContent =
+        "Warning! Crystal damaged. Health: " + crystal.health + "%";
+
+    if (crystal.health <= 0) {
+        endGame(false, "Crystal health reached zero! Game over.");
+    }
 }
 
 function drawBackground() {
@@ -246,6 +263,46 @@ function drawCrystal() {
     ctx.restore();
 }
 
+function drawCrystalHealth() {
+    const barX = 20;
+    const barY = 20;
+    const barWidth = 180;
+    const barHeight = 18;
+
+    ctx.fillStyle = "#30251e";
+    ctx.fillRect(barX, barY, barWidth, barHeight);
+
+    let healthColor = "#54d68b";
+
+    if (crystal.health <= 60) {
+        healthColor = "#e9c34e";
+    }
+
+    if (crystal.health <= 30) {
+        healthColor = "#e45b4f";
+    }
+
+    ctx.fillStyle = healthColor;
+    ctx.fillRect(
+        barX,
+        barY,
+        barWidth * (crystal.health / crystal.maxHealth),
+        barHeight
+    );
+
+    ctx.strokeStyle = "#ffffff";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(barX, barY, barWidth, barHeight);
+
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "bold 13px Arial";
+    ctx.fillText(
+        "CRYSTAL HEALTH: " + crystal.health + "%",
+        barX,
+        barY + 38
+    );
+}
+
 function drawTarget() {
     ctx.fillStyle = collected ? "#65d68b" : "#e4bd55";
 
@@ -304,7 +361,6 @@ function updatePlayer() {
     if (keys["ArrowUp"] || keys["w"]) moveY -= player.speed;
     if (keys["ArrowDown"] || keys["s"]) moveY += player.speed;
 
-    // Horizontal collision check
     const nextX = Math.max(
         0,
         Math.min(canvas.width - player.width, player.x + moveX)
@@ -314,7 +370,6 @@ function updatePlayer() {
         player.x = nextX;
     }
 
-    // Vertical collision check
     const nextY = Math.max(
         0,
         Math.min(400, player.y + moveY)
@@ -326,15 +381,22 @@ function updatePlayer() {
 }
 
 function updateCrystal() {
+    if (crystal.impactCooldown > 0) {
+        crystal.impactCooldown--;
+    }
+
     crystal.velocityY += crystal.gravity;
 
     const nextY = crystal.y + crystal.velocityY;
 
-    if (!collidesWithObstacle(crystal, crystal.x, nextY)) {
-        crystal.y = nextY;
-    } else {
+    if (collidesWithObstacle(crystal, crystal.x, nextY)) {
         crystal.velocityY = 0;
+        damageCrystal(10);
+    } else {
+        crystal.y = nextY;
     }
+
+    if (!gameRunning) return;
 
     // Floor support
     if (crystal.y + crystal.height >= 420) {
@@ -343,20 +405,14 @@ function updateCrystal() {
     }
 
     // Player pushes crystal
-    const touching =
-        rectanglesOverlap(player, crystal);
+    if (rectanglesOverlap(player, crystal) &&
+        crystal.y + crystal.height >= 390) {
 
-    if (touching && crystal.y + crystal.height >= 390) {
         const playerCenter = player.x + player.width / 2;
         const crystalCenter = crystal.x + crystal.width / 2;
 
-        let pushAmount = 0;
-
-        if (playerCenter < crystalCenter) {
-            pushAmount = player.speed;
-        } else {
-            pushAmount = -player.speed;
-        }
+        const pushAmount =
+            playerCenter < crystalCenter ? player.speed : -player.speed;
 
         const nextCrystalX = Math.max(
             0,
@@ -366,16 +422,17 @@ function updateCrystal() {
             )
         );
 
-        if (!collidesWithObstacle(crystal, nextCrystalX, crystal.y)) {
+        if (collidesWithObstacle(crystal, nextCrystalX, crystal.y)) {
+            damageCrystal(15);
+        } else {
             crystal.x = nextCrystalX;
         }
     }
 
+    if (!gameRunning) return;
+
     // Target collection
-    if (
-        !collected &&
-        rectanglesOverlap(crystal, target)
-    ) {
+    if (!collected && rectanglesOverlap(crystal, target)) {
         completeLevel();
     }
 }
@@ -395,6 +452,8 @@ function completeLevel() {
         crystal.x = 650;
         crystal.y = 392;
         crystal.velocityY = 0;
+        crystal.health = 100;
+        crystal.impactCooldown = 0;
 
         player.x = 780;
         player.y = 380;
@@ -403,9 +462,9 @@ function completeLevel() {
         setLevelObstacles();
 
         messageDisplay.textContent =
-            "Level 2! Avoid obstacles and push crystal to the left target!";
+            "Level 2! Protect the crystal and reach the left target!";
     } else {
-        endGame(true);
+        endGame(true, "Congratulations! Both levels completed!");
     }
 }
 
@@ -421,6 +480,7 @@ function drawGame() {
     drawBeam();
     drawCrystal();
     drawPlayer();
+    drawCrystalHealth();
 }
 
 function gameLoop() {
@@ -428,8 +488,13 @@ function gameLoop() {
 
     updatePlayer();
     updateCrystal();
-    drawGame();
 
+    if (!gameRunning) {
+        drawGame();
+        return;
+    }
+
+    drawGame();
     animationId = requestAnimationFrame(gameLoop);
 }
 
@@ -439,7 +504,7 @@ function startGame() {
     gameRunning = true;
 
     messageDisplay.textContent =
-        "Game started! Avoid obstacles and collect the crystal.";
+        "Protect the crystal! Avoid obstacles and reach the target.";
 
     timerInterval = setInterval(() => {
         if (!gameRunning) return;
@@ -448,23 +513,24 @@ function startGame() {
         timerDisplay.textContent = timeLeft;
 
         if (timeLeft <= 0) {
-            endGame(false);
+            endGame(false, "Time is up! Press RESTART to try again.");
         }
     }, 1000);
 
     gameLoop();
 }
 
-function endGame(won) {
+function endGame(won, customMessage) {
     gameRunning = false;
     gameOver = true;
 
     clearInterval(timerInterval);
     cancelAnimationFrame(animationId);
 
-    messageDisplay.textContent = won
-        ? "Congratulations! You completed both levels!"
-        : "Time is up! Press RESTART to try again.";
+    messageDisplay.textContent = customMessage ||
+        (won
+            ? "Congratulations! You completed both levels!"
+            : "Game over! Press RESTART to try again.");
 }
 
 function restartGame() {
@@ -485,6 +551,8 @@ function restartGame() {
     crystal.x = 450;
     crystal.y = 280;
     crystal.velocityY = 0;
+    crystal.health = 100;
+    crystal.impactCooldown = 0;
 
     beam.angle = 0;
     mirror.angle = 0;
