@@ -17,6 +17,9 @@ let timerInterval = null;
 let animationId = null;
 let collected = false;
 
+let lightAligned = false;
+let lightScoreAwarded = false;
+
 const keys = {};
 
 const player = {
@@ -107,6 +110,68 @@ function collidesWithObstacle(object, nextX, nextY) {
     );
 }
 
+// Calculate the reflected sunlight direction
+function getReflectedRay() {
+    const sourceX = 0;
+    const sourceY = 40;
+
+    let dx = mirror.x - sourceX;
+    let dy = mirror.y - sourceY;
+
+    const incomingLength = Math.hypot(dx, dy);
+
+    dx /= incomingLength;
+    dy /= incomingLength;
+
+    // Mirror direction
+    const tangentX = Math.cos(mirror.angle);
+    const tangentY = Math.sin(mirror.angle);
+
+    const dot = dx * tangentX + dy * tangentY;
+
+    // Reflection formula
+    const reflectedX = 2 * dot * tangentX - dx;
+    const reflectedY = 2 * dot * tangentY - dy;
+
+    return {
+        x: reflectedX,
+        y: reflectedY
+    };
+}
+
+// Check whether reflected sunlight reaches receiver
+function checkLightPuzzle() {
+    const ray = getReflectedRay();
+
+    lightAligned = false;
+
+    if (ray.x <= 0) return;
+
+    const distance =
+        (receiver.x - mirror.x) / ray.x;
+
+    if (distance < 0) return;
+
+    const hitY =
+        mirror.y + ray.y * distance;
+
+    if (
+        hitY >= receiver.y &&
+        hitY <= receiver.y + receiver.height
+    ) {
+        lightAligned = true;
+
+        if (!lightScoreAwarded) {
+            lightScoreAwarded = true;
+            score += 50;
+            scoreDisplay.textContent = score;
+
+            messageDisplay.textContent =
+                "Perfect reflection! Receiver activated! +50 points";
+        }
+    }
+}
+
 function damageCrystal(amount) {
     if (crystal.impactCooldown > 0) return;
 
@@ -183,6 +248,7 @@ function drawPlayer() {
 
 function drawMirror() {
     ctx.save();
+
     ctx.translate(mirror.x, mirror.y);
     ctx.rotate(mirror.angle);
 
@@ -197,15 +263,39 @@ function drawMirror() {
 
     ctx.fillStyle = "#b58a4a";
     ctx.fillRect(mirror.x - 5, mirror.y + 8, 10, 45);
+
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "12px Arial";
+    ctx.fillText("MIRROR", mirror.x - 25, mirror.y - 20);
 }
 
 function drawReceiver() {
-    ctx.fillStyle = "#f1b93e";
-    ctx.fillRect(receiver.x, receiver.y, receiver.width, receiver.height);
+    ctx.fillStyle = lightAligned ? "#55e58b" : "#f1b93e";
 
-    ctx.strokeStyle = "#fff2a8";
+    ctx.fillRect(
+        receiver.x,
+        receiver.y,
+        receiver.width,
+        receiver.height
+    );
+
+    ctx.strokeStyle = lightAligned ? "#baffd0" : "#fff2a8";
     ctx.lineWidth = 3;
-    ctx.strokeRect(receiver.x, receiver.y, receiver.width, receiver.height);
+
+    ctx.strokeRect(
+        receiver.x,
+        receiver.y,
+        receiver.width,
+        receiver.height
+    );
+
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "12px Arial";
+    ctx.fillText(
+        lightAligned ? "ACTIVE" : "RECEIVER",
+        receiver.x - 5,
+        receiver.y - 8
+    );
 }
 
 function drawBeam() {
@@ -228,6 +318,7 @@ function drawBeam() {
 
     ctx.strokeStyle = "#e6c18a";
     ctx.lineWidth = 3;
+
     ctx.strokeRect(
         -beam.width / 2,
         -beam.height / 2,
@@ -283,6 +374,7 @@ function drawCrystalHealth() {
     }
 
     ctx.fillStyle = healthColor;
+
     ctx.fillRect(
         barX,
         barY,
@@ -296,6 +388,7 @@ function drawCrystalHealth() {
 
     ctx.fillStyle = "#ffffff";
     ctx.font = "bold 13px Arial";
+
     ctx.fillText(
         "CRYSTAL HEALTH: " + crystal.health + "%",
         barX,
@@ -315,6 +408,7 @@ function drawTarget() {
 
     ctx.strokeStyle = "#fff0a8";
     ctx.lineWidth = 4;
+
     ctx.strokeRect(
         target.x,
         target.y,
@@ -336,17 +430,28 @@ function drawTarget() {
 }
 
 function drawSunlight() {
+    const ray = getReflectedRay();
+
     ctx.save();
 
     ctx.strokeStyle = "#ffe58a";
-    ctx.lineWidth = 5;
+    ctx.lineWidth = 4;
     ctx.shadowColor = "#ffe58a";
     ctx.shadowBlur = 15;
 
+    // Incoming sunlight
     ctx.beginPath();
     ctx.moveTo(0, 40);
     ctx.lineTo(mirror.x, mirror.y);
-    ctx.lineTo(receiver.x + 20, receiver.y + 15);
+    ctx.stroke();
+
+    // Reflected sunlight
+    ctx.beginPath();
+    ctx.moveTo(mirror.x, mirror.y);
+    ctx.lineTo(
+        mirror.x + ray.x * 700,
+        mirror.y + ray.y * 700
+    );
     ctx.stroke();
 
     ctx.restore();
@@ -398,16 +503,15 @@ function updateCrystal() {
 
     if (!gameRunning) return;
 
-    // Floor support
     if (crystal.y + crystal.height >= 420) {
         crystal.y = 420 - crystal.height;
         crystal.velocityY = 0;
     }
 
-    // Player pushes crystal
-    if (rectanglesOverlap(player, crystal) &&
-        crystal.y + crystal.height >= 390) {
-
+    if (
+        rectanglesOverlap(player, crystal) &&
+        crystal.y + crystal.height >= 390
+    ) {
         const playerCenter = player.x + player.width / 2;
         const crystalCenter = crystal.x + crystal.width / 2;
 
@@ -431,7 +535,6 @@ function updateCrystal() {
 
     if (!gameRunning) return;
 
-    // Target collection
     if (!collected && rectanglesOverlap(crystal, target)) {
         completeLevel();
     }
@@ -459,10 +562,13 @@ function completeLevel() {
         player.y = 380;
 
         collected = false;
+        lightAligned = false;
+        lightScoreAwarded = false;
+
         setLevelObstacles();
 
         messageDisplay.textContent =
-            "Level 2! Protect the crystal and reach the left target!";
+            "Level 2! Activate the receiver and collect the crystal!";
     } else {
         endGame(true, "Congratulations! Both levels completed!");
     }
@@ -494,7 +600,9 @@ function gameLoop() {
         return;
     }
 
+    checkLightPuzzle();
     drawGame();
+
     animationId = requestAnimationFrame(gameLoop);
 }
 
@@ -504,7 +612,7 @@ function startGame() {
     gameRunning = true;
 
     messageDisplay.textContent =
-        "Protect the crystal! Avoid obstacles and reach the target.";
+        "Adjust the mirror to direct sunlight into the receiver!";
 
     timerInterval = setInterval(() => {
         if (!gameRunning) return;
@@ -544,6 +652,9 @@ function restartGame() {
     score = 0;
     timeLeft = 120;
     collected = false;
+
+    lightAligned = false;
+    lightScoreAwarded = false;
 
     player.x = 80;
     player.y = 380;
