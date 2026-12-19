@@ -18,6 +18,10 @@ let timerInterval;
 let animationId;
 let keys = {};
 
+let lives = 3;
+let invincible = false;
+let invincibleUntil = 0;
+
 let speedBoostActive = false;
 let speedBoostTime = 0;
 let speedBoostDuration = 5000;
@@ -197,14 +201,13 @@ function drawPlatforms() {
 }
 
 function drawPlayer() {
+    if (invincible && Math.floor(Date.now() / 100) % 2 === 0) {
+        return;
+    }
+
     ctx.fillStyle = speedBoostActive ? "#ffff00" : "#f4d6a0";
 
-    ctx.fillRect(
-        player.x,
-        player.y,
-        player.width,
-        player.height
-    );
+    ctx.fillRect(player.x, player.y, player.width, player.height);
 
     ctx.fillStyle = "#4b2e1e";
     ctx.fillRect(player.x + 7, player.y + 10, 5, 5);
@@ -248,13 +251,7 @@ function drawPowerUp() {
 
     ctx.fillStyle = "#ffff00";
     ctx.beginPath();
-    ctx.arc(
-        powerUp.x + powerUp.width / 2,
-        powerUp.y + powerUp.height / 2,
-        15,
-        0,
-        Math.PI * 2
-    );
+    ctx.arc(powerUp.x + 12, powerUp.y + 12, 15, 0, Math.PI * 2);
     ctx.fill();
 
     ctx.fillStyle = "#ff8800";
@@ -305,6 +302,25 @@ function isColliding(a, b) {
     );
 }
 
+function loseLife() {
+    if (invincible || gameOver) return;
+
+    lives--;
+    invincible = true;
+    invincibleUntil = Date.now() + 1500;
+
+    player.x = 80;
+    player.y = 380;
+    player.velocityY = 0;
+    player.jumpCount = 0;
+
+    messageDisplay.textContent = "Life lost! Remaining lives: " + lives;
+
+    if (lives <= 0) {
+        endGame("Game Over! All lives used.");
+    }
+}
+
 function updatePlayer() {
     const previousBottom = player.y + player.height;
 
@@ -327,6 +343,7 @@ function updatePlayer() {
             player.jumpCount++;
             player.onGround = false;
         }
+
         player.jumpKeyPressed = true;
     }
 
@@ -372,22 +389,25 @@ function updatePlayer() {
         player.animationFrame = 0;
     }
 
-    player.x = Math.max(0, Math.min(canvas.width - player.width, player.x));
+    player.x = Math.max(
+        0,
+        Math.min(canvas.width - player.width, player.x)
+    );
 
     if (player.y > canvas.height) {
-        player.x = 80;
-        player.y = 380;
-        player.velocityY = 0;
+        loseLife();
+        return;
     }
 
     obstacles.forEach(obstacle => {
         if (isColliding(player, obstacle)) {
-            player.x = 80;
-            player.y = 380;
-            player.velocityY = 0;
-            messageDisplay.textContent = "Obstacle hit! Try again.";
+            loseLife();
         }
     });
+
+    if (invincible && Date.now() >= invincibleUntil) {
+        invincible = false;
+    }
 }
 
 function updateMovingPlatforms() {
@@ -469,11 +489,12 @@ function drawGame() {
     ctx.fillStyle = "#ffffff";
     ctx.font = "18px Arial";
 
+    ctx.fillText("Lives: " + "❤️".repeat(lives), 20, 35);
     ctx.fillText(
         "Bonus Crystals: " +
         bonusCrystals.filter(c => c.collected).length + "/3",
         20,
-        35
+        60
     );
 
     if (speedBoostActive) {
@@ -483,7 +504,7 @@ function drawGame() {
         );
 
         ctx.fillStyle = "#ffff00";
-        ctx.fillText("Speed Boost: " + remaining + "s", 20, 60);
+        ctx.fillText("Speed Boost: " + remaining + "s", 20, 85);
     }
 
     levelDisplay.textContent = currentLevel;
@@ -521,6 +542,9 @@ function updateGame() {
     if (!gameRunning || gameOver) return;
 
     updatePlayer();
+
+    if (gameOver) return;
+
     updateMovingPlatforms();
     updateCrystal();
     updateBonusCrystals();
@@ -563,7 +587,7 @@ function startGame() {
     gameRunning = true;
     gameOver = false;
 
-    messageDisplay.textContent = "Collect crystals and power-ups!";
+    messageDisplay.textContent = "Collect crystals and avoid obstacles!";
     startTimer();
     gameLoop();
 }
@@ -589,6 +613,9 @@ function restartGame() {
     currentLevel = 1;
     score = 0;
     timeLeft = 120;
+    lives = 3;
+    invincible = false;
+    invincibleUntil = 0;
 
     player.x = 80;
     player.y = 380;
