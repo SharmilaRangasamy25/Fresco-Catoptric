@@ -11,8 +11,10 @@ const restartBtn = document.getElementById("restartBtn");
 
 let gameRunning = false;
 let gameOver = false;
+let victory = false;
 let currentLevel = 1;
 let score = 0;
+let finalScore = 0;
 let timeLeft = 120;
 let timerInterval;
 let animationId;
@@ -56,11 +58,7 @@ const crystal = {
     health: 100
 };
 
-let bonusCrystals = [
-    { x: 200, y: 300, collected: false },
-    { x: 480, y: 200, collected: false },
-    { x: 700, y: 150, collected: false }
-];
+let bonusCrystals = [];
 
 const powerUp = {
     x: 550,
@@ -206,7 +204,6 @@ function drawPlayer() {
     }
 
     ctx.fillStyle = speedBoostActive ? "#ffff00" : "#f4d6a0";
-
     ctx.fillRect(player.x, player.y, player.width, player.height);
 
     ctx.fillStyle = "#4b2e1e";
@@ -219,16 +216,16 @@ function drawPlayer() {
 }
 
 function drawCrystal() {
-    if (!crystal.collected) {
-        ctx.fillStyle = "#00ffff";
-        ctx.beginPath();
-        ctx.moveTo(crystal.x + 11, crystal.y);
-        ctx.lineTo(crystal.x + 22, crystal.y + 11);
-        ctx.lineTo(crystal.x + 11, crystal.y + 22);
-        ctx.lineTo(crystal.x, crystal.y + 11);
-        ctx.closePath();
-        ctx.fill();
-    }
+    if (crystal.collected) return;
+
+    ctx.fillStyle = "#00ffff";
+    ctx.beginPath();
+    ctx.moveTo(crystal.x + 11, crystal.y);
+    ctx.lineTo(crystal.x + 22, crystal.y + 11);
+    ctx.lineTo(crystal.x + 11, crystal.y + 22);
+    ctx.lineTo(crystal.x, crystal.y + 11);
+    ctx.closePath();
+    ctx.fill();
 }
 
 function drawBonusCrystals() {
@@ -293,6 +290,7 @@ function drawCheckpoint() {
     ctx.fillStyle = "#ffcc00";
     ctx.fillRect(checkpoint.x, checkpoint.y, checkpoint.width, checkpoint.height);
 }
+
 function isColliding(a, b) {
     return (
         a.x < b.x + b.width &&
@@ -317,7 +315,7 @@ function loseLife() {
     messageDisplay.textContent = "Life lost! Remaining lives: " + lives;
 
     if (lives <= 0) {
-        endGame("Game Over! All lives used.");
+        endGame("GAME OVER", false);
     }
 }
 
@@ -409,7 +407,6 @@ function updatePlayer() {
         invincible = false;
     }
 }
-
 function updateMovingPlatforms() {
     movingPlatforms.forEach(platform => {
         platform.x += platform.speed * platform.direction;
@@ -490,6 +487,7 @@ function drawGame() {
     ctx.font = "18px Arial";
 
     ctx.fillText("Lives: " + "❤️".repeat(lives), 20, 35);
+
     ctx.fillText(
         "Bonus Crystals: " +
         bonusCrystals.filter(c => c.collected).length + "/3",
@@ -510,6 +508,35 @@ function drawGame() {
     levelDisplay.textContent = currentLevel;
     scoreDisplay.textContent = score;
     timerDisplay.textContent = timeLeft;
+}
+
+function drawEndScreen() {
+    ctx.fillStyle = "rgba(0, 0, 0, 0.78)";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    ctx.textAlign = "center";
+
+    ctx.fillStyle = victory ? "#00ff99" : "#ff5555";
+    ctx.font = "bold 52px Arial";
+    ctx.fillText(
+        victory ? "VICTORY!" : "GAME OVER",
+        canvas.width / 2,
+        180
+    );
+
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "bold 25px Arial";
+    ctx.fillText(
+        victory ? "You completed both levels!" : "Better luck next time!",
+        canvas.width / 2,
+        235
+    );
+
+    ctx.font = "22px Arial";
+    ctx.fillText("Final Score: " + finalScore, canvas.width / 2, 290);
+    ctx.fillText("Press Restart to play again", canvas.width / 2, 350);
+
+    ctx.textAlign = "left";
 }
 
 function nextLevel() {
@@ -534,7 +561,7 @@ function nextLevel() {
         setupLevel();
         messageDisplay.textContent = "Level 2 Started!";
     } else {
-        endGame("Congratulations! You completed both levels!");
+        endGame("VICTORY", true);
     }
 }
 
@@ -562,7 +589,9 @@ function gameLoop() {
     updateGame();
     drawGame();
 
-    animationId = requestAnimationFrame(gameLoop);
+    if (!gameOver) {
+        animationId = requestAnimationFrame(gameLoop);
+    }
 }
 
 function startTimer() {
@@ -574,7 +603,8 @@ function startTimer() {
         timeLeft--;
 
         if (timeLeft <= 0) {
-            endGame("Time's up! Game Over.");
+            timeLeft = 0;
+            endGame("GAME OVER", false);
         }
 
         timerDisplay.textContent = timeLeft;
@@ -582,25 +612,30 @@ function startTimer() {
 }
 
 function startGame() {
-    if (gameRunning) return;
+    if (gameRunning || gameOver) return;
 
     gameRunning = true;
-    gameOver = false;
+    victory = false;
 
     messageDisplay.textContent = "Collect crystals and avoid obstacles!";
+
     startTimer();
     gameLoop();
 }
 
-function endGame(message) {
+function endGame(message, isVictory) {
     gameRunning = false;
     gameOver = true;
+    victory = isVictory;
+    finalScore = score;
 
     clearInterval(timerInterval);
     cancelAnimationFrame(animationId);
 
     messageDisplay.textContent = message;
+
     drawGame();
+    drawEndScreen();
 }
 
 function restartGame() {
@@ -609,9 +644,11 @@ function restartGame() {
 
     gameRunning = false;
     gameOver = false;
+    victory = false;
 
     currentLevel = 1;
     score = 0;
+    finalScore = 0;
     timeLeft = 120;
     lives = 3;
     invincible = false;
@@ -622,6 +659,9 @@ function restartGame() {
     player.velocityY = 0;
     player.jumpCount = 0;
     player.speed = player.normalSpeed;
+    player.animationFrame = 0;
+    player.animationTimer = 0;
+    player.animationState = "idle";
 
     speedBoostActive = false;
     speedBoostTime = 0;
@@ -632,6 +672,9 @@ function restartGame() {
 
     receiver.activated = false;
     mirror.angle = 0;
+    beam.tilt = 0;
+
+    keys = {};
 
     setupLevel();
 
