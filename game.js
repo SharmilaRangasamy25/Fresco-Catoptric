@@ -7,6 +7,7 @@ const timerDisplay = document.getElementById("timer");
 const messageDisplay = document.getElementById("message");
 
 const startBtn = document.getElementById("startBtn");
+const pauseBtn = document.getElementById("pauseBtn");
 const restartBtn = document.getElementById("restartBtn");
 const musicBtn = document.getElementById("musicBtn");
 
@@ -43,6 +44,7 @@ function playSound(frequency, duration, type = "sine") {
 
     oscillator.connect(gain);
     gain.connect(audioContext.destination);
+
     oscillator.start();
     oscillator.stop(audioContext.currentTime + duration);
 }
@@ -75,7 +77,7 @@ function playVictorySound() {
     }, 200);
 }
 
-// BACKGROUND MUSIC SYSTEM
+// BACKGROUND MUSIC
 let musicEnabled = true;
 let musicInterval = null;
 let musicNoteIndex = 0;
@@ -88,14 +90,18 @@ const musicNotes = [
 ];
 
 function startBackgroundMusic() {
-    if (!musicEnabled || musicInterval !== null) return;
+    if (
+        !musicEnabled ||
+        musicInterval !== null ||
+        !gameRunning ||
+        gameOver ||
+        gamePaused
+    ) return;
 
     initializeSound();
 
-    musicNoteIndex = 0;
-
     musicInterval = setInterval(() => {
-        if (!musicEnabled || !gameRunning || gameOver) {
+        if (!musicEnabled || !gameRunning || gameOver || gamePaused) {
             stopBackgroundMusic();
             return;
         }
@@ -120,18 +126,16 @@ function stopBackgroundMusic() {
 }
 
 function updateMusicButton() {
-    if (musicBtn) {
-        musicBtn.textContent = musicEnabled
-            ? "MUSIC: ON"
-            : "MUSIC: OFF";
-    }
+    musicBtn.textContent = musicEnabled
+        ? "MUSIC: ON"
+        : "MUSIC: OFF";
 }
 
 function toggleBackgroundMusic() {
     musicEnabled = !musicEnabled;
     updateMusicButton();
 
-    if (musicEnabled && gameRunning && !gameOver) {
+    if (musicEnabled && gameRunning && !gameOver && !gamePaused) {
         startBackgroundMusic();
     } else {
         stopBackgroundMusic();
@@ -140,12 +144,15 @@ function toggleBackgroundMusic() {
 
 // GAME VARIABLES
 let gameRunning = false;
+let gamePaused = false;
 let gameOver = false;
 let victory = false;
+
 let currentLevel = 1;
 let score = 0;
 let finalScore = 0;
 let timeLeft = 120;
+
 let timerInterval;
 let animationId;
 let keys = {};
@@ -448,7 +455,7 @@ function isColliding(a, b) {
 }
 
 function loseLife() {
-    if (invincible || gameOver) return;
+    if (invincible || gameOver || gamePaused) return;
 
     lives--;
     invincible = true;
@@ -693,6 +700,57 @@ function drawEndScreen() {
     ctx.textAlign = "left";
 }
 
+function drawPauseScreen() {
+    ctx.fillStyle = "rgba(0, 0, 0, 0.75)";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#ffff00";
+    ctx.font = "bold 55px Arial";
+    ctx.fillText("PAUSED", canvas.width / 2, 220);
+
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "24px Arial";
+    ctx.fillText(
+        "Click RESUME to continue",
+        canvas.width / 2,
+        275
+    );
+
+    ctx.textAlign = "left";
+}
+
+function updatePauseButton() {
+    pauseBtn.textContent = gamePaused ? "RESUME" : "PAUSE";
+}
+
+function pauseGame() {
+    if (!gameRunning || gameOver) return;
+
+    gamePaused = !gamePaused;
+
+    if (gamePaused) {
+        clearInterval(timerInterval);
+        cancelAnimationFrame(animationId);
+        stopBackgroundMusic();
+
+        keys = {};
+
+        messageDisplay.textContent = "Game Paused!";
+        updatePauseButton();
+
+        drawGame();
+        drawPauseScreen();
+    } else {
+        messageDisplay.textContent = "Game Resumed!";
+
+        updatePauseButton();
+        startTimer();
+        startBackgroundMusic();
+        gameLoop();
+    }
+}
+
 function nextLevel() {
     if (currentLevel === 1) {
         currentLevel = 2;
@@ -720,7 +778,7 @@ function nextLevel() {
 }
 
 function updateGame() {
-    if (!gameRunning || gameOver) return;
+    if (!gameRunning || gameOver || gamePaused) return;
 
     updatePlayer();
 
@@ -738,12 +796,12 @@ function updateGame() {
 }
 
 function gameLoop() {
-    if (!gameRunning || gameOver) return;
+    if (!gameRunning || gameOver || gamePaused) return;
 
     updateGame();
     drawGame();
 
-    if (!gameOver) {
+    if (!gameOver && !gamePaused) {
         animationId = requestAnimationFrame(gameLoop);
     }
 }
@@ -752,7 +810,7 @@ function startTimer() {
     clearInterval(timerInterval);
 
     timerInterval = setInterval(() => {
-        if (!gameRunning || gameOver) return;
+        if (!gameRunning || gameOver || gamePaused) return;
 
         timeLeft--;
 
@@ -771,10 +829,13 @@ function startGame() {
     initializeSound();
 
     gameRunning = true;
+    gamePaused = false;
     victory = false;
 
-    messageDisplay.textContent = "Collect crystals and avoid obstacles!";
+    messageDisplay.textContent =
+        "Collect crystals and avoid obstacles!";
 
+    updatePauseButton();
     startTimer();
     startBackgroundMusic();
     gameLoop();
@@ -782,14 +843,16 @@ function startGame() {
 
 function endGame(message, isVictory) {
     gameRunning = false;
+    gamePaused = false;
     gameOver = true;
     victory = isVictory;
     finalScore = score;
 
     clearInterval(timerInterval);
     cancelAnimationFrame(animationId);
-
     stopBackgroundMusic();
+
+    updatePauseButton();
 
     if (victory) {
         playVictorySound();
@@ -809,6 +872,7 @@ function restartGame() {
     stopBackgroundMusic();
 
     gameRunning = false;
+    gamePaused = false;
     gameOver = false;
     victory = false;
 
@@ -828,6 +892,7 @@ function restartGame() {
     player.animationFrame = 0;
     player.animationTimer = 0;
     player.animationState = "idle";
+    player.jumpKeyPressed = false;
 
     speedBoostActive = false;
     speedBoostTime = 0;
@@ -845,8 +910,10 @@ function restartGame() {
     setupLevel();
 
     messageDisplay.textContent = "Press Start to play!";
-    drawGame();
+
+    updatePauseButton();
     updateMusicButton();
+    drawGame();
 }
 
 document.addEventListener("keydown", event => {
@@ -878,6 +945,8 @@ document.addEventListener("keyup", event => {
 });
 
 canvas.addEventListener("mousemove", event => {
+    if (gamePaused || gameOver) return;
+
     const rect = canvas.getBoundingClientRect();
 
     const mouseX = (event.clientX - rect.left) *
@@ -893,10 +962,13 @@ canvas.addEventListener("mousemove", event => {
 });
 
 startBtn.addEventListener("click", startGame);
+pauseBtn.addEventListener("click", pauseGame);
 restartBtn.addEventListener("click", restartGame);
 musicBtn.addEventListener("click", toggleBackgroundMusic);
 
 setupLevel();
 updateMusicButton();
+updatePauseButton();
+
 messageDisplay.textContent = "Press Start to play!";
 drawGame();
