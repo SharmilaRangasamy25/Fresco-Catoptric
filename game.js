@@ -1,5 +1,5 @@
 // ==========================================
-// FRESCO CATOPTRIC - GAME.JS
+// FRESCO CATOPTRIC
 // PART 1/4 - GAME SETUP
 // ==========================================
 
@@ -94,42 +94,75 @@ let platforms = [];
 let obstacles = [];
 let movingPlatforms = [];
 
+// Different layouts for each level
 function setupLevel() {
-    platforms = [
-        { x: 0, y: 450, width: 900, height: 50 },
-        { x: 180, y: 350, width: 140, height: 15 },
-        { x: 390, y: 300, width: 130, height: 15 },
-        { x: 600, y: 250, width: 130, height: 15 }
-    ];
 
-    obstacles = [
-        { x: 330, y: 410, width: 45, height: 40 },
-        { x: 550, y: 410, width: 50, height: 40 },
-        { x: 700, y: 410, width: 45, height: 40 }
-    ];
+    if (currentLevel === 1) {
 
-    movingPlatforms = [
-        {
-            x: 100,
-            y: 280,
-            width: 100,
-            height: 12,
-            minX: 100,
-            maxX: 300,
-            speed: 1.5,
-            direction: 1
-        },
-        {
-            x: 550,
-            y: 180,
-            width: 100,
-            height: 12,
-            minX: 500,
-            maxX: 750,
-            speed: 1.2,
-            direction: -1
-        }
-    ];
+        platforms = [
+            { x: 0, y: 450, width: 900, height: 50 },
+            { x: 180, y: 350, width: 140, height: 15 },
+            { x: 390, y: 300, width: 130, height: 15 },
+            { x: 600, y: 250, width: 130, height: 15 }
+        ];
+
+        obstacles = [
+            { x: 330, y: 410, width: 45, height: 40 },
+            { x: 550, y: 410, width: 50, height: 40 },
+            { x: 700, y: 410, width: 45, height: 40 }
+        ];
+
+        movingPlatforms = [
+            {
+                x: 100, y: 280,
+                width: 100, height: 12,
+                minX: 100, maxX: 300,
+                speed: 1.5, direction: 1
+            },
+            {
+                x: 550, y: 180,
+                width: 100, height: 12,
+                minX: 500, maxX: 750,
+                speed: 1.2, direction: -1
+            }
+        ];
+
+    } else {
+
+        // Level 2 - Harder layout
+        platforms = [
+            { x: 0, y: 450, width: 900, height: 50 },
+            { x: 130, y: 370, width: 100, height: 15 },
+            { x: 300, y: 310, width: 100, height: 15 },
+            { x: 470, y: 250, width: 100, height: 15 },
+            { x: 650, y: 190, width: 120, height: 15 }
+        ];
+
+        obstacles = [
+            { x: 250, y: 410, width: 45, height: 40 },
+            { x: 420, y: 410, width: 50, height: 40 },
+            { x: 590, y: 410, width: 45, height: 40 },
+            { x: 750, y: 410, width: 55, height: 40 }
+        ];
+
+        movingPlatforms = [
+            {
+                x: 180, y: 280,
+                width: 90, height: 12,
+                minX: 150, maxX: 350,
+                speed: 2.2, direction: 1
+            },
+            {
+                x: 500, y: 150,
+                width: 90, height: 12,
+                minX: 450, maxX: 750,
+                speed: 2, direction: -1
+            }
+        ];
+
+        checkpoint.x = 470;
+        checkpoint.y = 390;
+    }
 }
 
 function drawBackground() {
@@ -137,8 +170,13 @@ function drawBackground() {
         0, 0, 0, canvas.height
     );
 
-    gradient.addColorStop(0, "#21172b");
-    gradient.addColorStop(1, "#60402e");
+    if (currentLevel === 1) {
+        gradient.addColorStop(0, "#21172b");
+        gradient.addColorStop(1, "#60402e");
+    } else {
+        gradient.addColorStop(0, "#17283d");
+        gradient.addColorStop(1, "#365c65");
+    }
 
     ctx.fillStyle = gradient;
     ctx.fillRect(0, 0, canvas.width, canvas.height);
@@ -146,10 +184,11 @@ function drawBackground() {
     // Sunlight
     ctx.beginPath();
     ctx.arc(750, 75, 38, 0, Math.PI * 2);
+
     ctx.fillStyle = "#f5c76b";
     ctx.fill();
 
-    // Decorative background lines
+    // Background decoration
     ctx.strokeStyle = "rgba(255, 215, 150, 0.15)";
     ctx.lineWidth = 2;
 
@@ -161,9 +200,13 @@ function drawBackground() {
     }
 
     // Ground
-    ctx.fillStyle = "#38251d";
+    ctx.fillStyle = currentLevel === 1
+        ? "#38251d"
+        : "#203a40";
+
     ctx.fillRect(0, 450, 900, 50);
 
+    // Border
     ctx.strokeStyle = "#c99b55";
     ctx.lineWidth = 3;
     ctx.strokeRect(5, 5, 890, 490);
@@ -174,7 +217,10 @@ function drawBackground() {
 
 function drawPlatforms() {
     platforms.forEach(platform => {
-        ctx.fillStyle = "#9b7045";
+        ctx.fillStyle = currentLevel === 1
+            ? "#9b7045"
+            : "#477b83";
+
         ctx.fillRect(
             platform.x,
             platform.y,
@@ -224,25 +270,14 @@ function drawPlayer() {
     const px = player.x;
     const py = player.y + bounce;
 
-    // Body
+    // Player body
     ctx.fillStyle = "#e0a64b";
-    ctx.fillRect(
-        px + 5,
-        py + 15,
-        20,
-        25
-    );
+    ctx.fillRect(px + 5, py + 15, 20, 25);
 
-    // Head
+    // Player head
     ctx.fillStyle = "#f2c078";
     ctx.beginPath();
-    ctx.arc(
-        px + 15,
-        py + 10,
-        12,
-        0,
-        Math.PI * 2
-    );
+    ctx.arc(px + 15, py + 10, 12, 0, Math.PI * 2);
     ctx.fill();
 
     // Eyes
@@ -252,7 +287,7 @@ function drawPlayer() {
     ctx.arc(px + 19, py + 9, 2, 0, Math.PI * 2);
     ctx.fill();
 
-    // Legs animation
+    // Walking legs
     let legMovement = 0;
 
     if (player.animationState === "walking") {
@@ -264,11 +299,13 @@ function drawPlayer() {
     ctx.lineCap = "round";
 
     ctx.beginPath();
+
     ctx.moveTo(px + 10, py + 36);
     ctx.lineTo(px + 9 + legMovement, py + 40);
 
     ctx.moveTo(px + 20, py + 36);
     ctx.lineTo(px + 21 - legMovement, py + 40);
+
     ctx.stroke();
 
     // Arms
@@ -276,11 +313,13 @@ function drawPlayer() {
     ctx.lineWidth = 4;
 
     ctx.beginPath();
+
     ctx.moveTo(px + 5, py + 20);
     ctx.lineTo(px, py + 27);
 
     ctx.moveTo(px + 25, py + 20);
     ctx.lineTo(px + 30, py + 27);
+
     ctx.stroke();
 }
 
@@ -322,6 +361,7 @@ function drawBeam() {
     ctx.rotate(beam.tilt);
 
     ctx.fillStyle = "#c28b45";
+
     ctx.fillRect(
         -beam.width / 2,
         -beam.height / 2,
@@ -330,6 +370,7 @@ function drawBeam() {
     );
 
     ctx.fillStyle = "#ffe0a0";
+
     ctx.fillRect(
         -beam.width / 2,
         -beam.height / 2,
@@ -366,6 +407,7 @@ function drawMirror() {
 
     // Mirror support
     ctx.fillStyle = "#a77a45";
+
     ctx.fillRect(
         mirror.x + 25,
         mirror.y + 10,
@@ -398,6 +440,7 @@ function drawReceiver() {
 
     ctx.fillStyle = "#ffffff";
     ctx.font = "12px Arial";
+
     ctx.fillText(
         "GOAL",
         receiver.x + 9,
@@ -407,7 +450,9 @@ function drawReceiver() {
 
 function drawObstacles() {
     obstacles.forEach(obstacle => {
-        ctx.fillStyle = "#a83d36";
+        ctx.fillStyle = currentLevel === 1
+            ? "#a83d36"
+            : "#d14c43";
 
         ctx.fillRect(
             obstacle.x,
@@ -468,11 +513,9 @@ function activateCheckpoint() {
     checkpointReached = true;
     checkpointMessageTimer = 180;
 
-    if (messageDisplay) {
-        messageDisplay.textContent = "Checkpoint Reached!";
-    }
-
     score += 20;
+
+    messageDisplay.textContent = "Checkpoint Reached!";
 }
 
 function checkCheckpoint() {
@@ -485,8 +528,13 @@ function checkCheckpoint() {
 }
 
 function respawnPlayer() {
-    player.x = checkpointReached ? checkpoint.x : 80;
-    player.y = checkpointReached ? checkpoint.y - 40 : 380;
+    player.x = checkpointReached
+        ? checkpoint.x
+        : 80;
+
+    player.y = checkpointReached
+        ? checkpoint.y - 40
+        : 380;
 
     player.velocityY = 0;
     player.jumpCount = 0;
@@ -498,7 +546,7 @@ function respawnPlayer() {
 
     if (crystal.health <= 0) {
         endGame("Crystal damaged! Game Over!");
-    } else if (messageDisplay) {
+    } else {
         messageDisplay.textContent = "Try Again!";
     }
 }
@@ -508,27 +556,36 @@ function updatePlayer() {
 
     let moving = false;
 
-    // Left and right movement
-    if (keys["ArrowLeft"] || keys["a"] || keys["A"]) {
+    // Left movement
+    if (
+        keys["ArrowLeft"] ||
+        keys["a"] ||
+        keys["A"]
+    ) {
         player.x -= player.speed;
         moving = true;
     }
 
-    if (keys["ArrowRight"] || keys["d"] || keys["D"]) {
+    // Right movement
+    if (
+        keys["ArrowRight"] ||
+        keys["d"] ||
+        keys["D"]
+    ) {
         player.x += player.speed;
         moving = true;
     }
 
-    // Keep player inside canvas
-    if (player.x < 0) {
-        player.x = 0;
-    }
+    // Canvas boundaries
+    player.x = Math.max(
+        0,
+        Math.min(
+            canvas.width - player.width,
+            player.x
+        )
+    );
 
-    if (player.x + player.width > canvas.width) {
-        player.x = canvas.width - player.width;
-    }
-
-    // Double jump
+    // Jump controls
     const jumpPressed =
         keys[" "] ||
         keys["ArrowUp"] ||
@@ -545,7 +602,7 @@ function updatePlayer() {
 
     player.jumpKeyPressed = jumpPressed;
 
-    // Beam control
+    // Beam controls
     if (keys["j"] || keys["J"]) {
         beam.tilt -= beam.tiltSpeed;
     }
@@ -560,6 +617,9 @@ function updatePlayer() {
     );
 
     // Gravity
+    const previousBottom =
+        player.y + player.height;
+
     player.velocityY += player.gravity;
     player.y += player.velocityY;
 
@@ -567,9 +627,6 @@ function updatePlayer() {
 
     // Platform collision
     platforms.concat(movingPlatforms).forEach(platform => {
-        const previousBottom =
-            player.y + player.height - player.velocityY;
-
         if (
             player.x + player.width > platform.x &&
             player.x < platform.x + platform.width &&
@@ -584,7 +641,7 @@ function updatePlayer() {
         }
     });
 
-    // Animation state
+    // Player animation
     if (!player.onGround) {
         player.animationState = "jumping";
     } else if (moving) {
@@ -601,11 +658,12 @@ function updatePlayer() {
     }
 
     // Obstacle collision
-    obstacles.forEach(obstacle => {
+    for (const obstacle of obstacles) {
         if (isColliding(player, obstacle)) {
             respawnPlayer();
+            break;
         }
-    });
+    }
 
     // Fall protection
     if (player.y > canvas.height) {
@@ -640,28 +698,23 @@ function updateCrystal() {
             crystalRewarded = true;
         }
 
-        if (messageDisplay) {
-            messageDisplay.textContent = "Crystal Collected!";
-        }
+        messageDisplay.textContent = "Crystal Collected!";
     }
 }
 
 function updateBeam() {
-    if (beam.tilt > beam.maxTilt) {
-        beam.tilt = beam.maxTilt;
-    }
-
-    if (beam.tilt < -beam.maxTilt) {
-        beam.tilt = -beam.maxTilt;
-    }
+    beam.tilt = Math.max(
+        -beam.maxTilt,
+        Math.min(beam.maxTilt, beam.tilt)
+    );
 }
 
 function updateSunlight() {
     if (
         player.x > 650 &&
+        crystal.collected &&
         mirror.angle > -0.5 &&
-        mirror.angle < 0.5 &&
-        crystal.collected
+        mirror.angle < 0.5
     ) {
         sunlightActive = true;
         receiver.activated = true;
@@ -687,7 +740,7 @@ function drawGame() {
     drawCrystal();
     drawPlayer();
 
-    // Sunlight beam
+    // Sunlight effect
     if (sunlightActive) {
         ctx.save();
 
@@ -711,7 +764,7 @@ function drawGame() {
         ctx.restore();
     }
 
-    // Crystal health bar
+    // Crystal health
     ctx.fillStyle = "#ffffff";
     ctx.font = "16px Arial";
     ctx.fillText("Crystal Health", 20, 30);
@@ -730,17 +783,22 @@ function drawGame() {
         12
     );
 
-    // Double jump information
+    // Jump information
     ctx.fillStyle = "#ffffff";
     ctx.font = "14px Arial";
-
     ctx.fillText(
         "Jumps: " + player.jumpCount + "/2",
         20,
         80
     );
 
-    // Update HUD
+    // Level 2 label
+    if (currentLevel === 2) {
+        ctx.fillStyle = "#8df5ff";
+        ctx.font = "bold 18px Arial";
+        ctx.fillText("LEVEL 2 - HARD CHALLENGE", 320, 35);
+    }
+
     levelDisplay.textContent = currentLevel;
     scoreDisplay.textContent = score;
     timerDisplay.textContent = timeLeft;
@@ -773,14 +831,15 @@ function nextLevel() {
         player.y = 380;
         player.velocityY = 0;
         player.jumpCount = 0;
+        player.jumpKeyPressed = false;
         player.onGround = false;
         player.animationState = "idle";
 
         checkpointReached = false;
 
-        if (messageDisplay) {
-            messageDisplay.textContent = "Level 2 Started!";
-        }
+        setupLevel();
+
+        messageDisplay.textContent = "Level 2 Started!";
     } else {
         endGame("Congratulations! You completed the game!");
     }
@@ -817,9 +876,7 @@ function gameLoop() {
 }
 
 function startTimer() {
-    if (timerInterval) {
-        clearInterval(timerInterval);
-    }
+    clearInterval(timerInterval);
 
     timerInterval = setInterval(() => {
         if (!gameRunning || gameOver) return;
@@ -840,9 +897,7 @@ function startGame() {
     gameRunning = true;
     gameOver = false;
 
-    if (messageDisplay) {
-        messageDisplay.textContent = "Game Started!";
-    }
+    messageDisplay.textContent = "Game Started!";
 
     startTimer();
 
@@ -857,9 +912,7 @@ function endGame(message) {
     clearInterval(timerInterval);
     cancelAnimationFrame(animationId);
 
-    if (messageDisplay) {
-        messageDisplay.textContent = message;
-    }
+    messageDisplay.textContent = message;
 
     drawGame();
 }
@@ -900,11 +953,14 @@ function restartGame() {
     mirror.angle = 0;
     receiver.activated = false;
 
+    checkpoint.x = 430;
+    checkpoint.y = 390;
+
+    keys = {};
+
     setupLevel();
 
-    if (messageDisplay) {
-        messageDisplay.textContent = "Press Start to Play!";
-    }
+    messageDisplay.textContent = "Press Start to Play!";
 
     drawGame();
 }
@@ -928,7 +984,7 @@ document.addEventListener("keyup", function(event) {
     keys[event.key] = false;
 });
 
-// Mouse control for mirror
+// Mouse controls for mirror
 canvas.addEventListener("mousemove", function(event) {
     const rect = canvas.getBoundingClientRect();
 
@@ -953,8 +1009,6 @@ restartBtn.addEventListener("click", restartGame);
 // Initial setup
 setupLevel();
 
-if (messageDisplay) {
-    messageDisplay.textContent = "Press Start to Play!";
-}
+messageDisplay.textContent = "Press Start to Play!";
 
 drawGame();
